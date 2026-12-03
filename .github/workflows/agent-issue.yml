@@ -150,9 +150,10 @@ jobs:
         permission-contents: write
         permission-issues: write
 
-    # the family's branch, made from the default branch by whichever job needs it first (R-B1)
+    # the family's branch, made from the default branch by whichever job needs it first (R-B1);
+    # a sub-issue's read-only turn needs it too, to read the family's design (R-B12)
     - name: Family Branch
-      if: env.WRITES == 'true' && env.FAMILY_BRANCH != ''
+      if: env.FAMILY_BRANCH != ''
       uses: kubed-io/actions/git/branch@main
       with:
         token: ${{ steps.app.outputs.token }}
@@ -169,10 +170,12 @@ jobs:
         base: ${{ env.FAMILY_BRANCH }}
         issue: ${{ needs.route.outputs.number }}
 
+    # a read-only turn reads the default branch, or a sub-issue's family branch, whose wiki pin
+    # holds the parent's plan and whose code holds the siblings' merged work (R-B12)
     - name: Checkout
       uses: actions/checkout@v7
       with:
-        ref: ${{ env.WRITES == 'true' && env.BRANCH || '' }}
+        ref: ${{ env.WRITES == 'true' && env.BRANCH || env.FAMILY_BRANCH }}
         submodules: true
         persist-credentials: false
 
