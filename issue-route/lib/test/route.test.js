@@ -246,6 +246,16 @@ test('a family is found from any depth, and a loop ends it', async () => {
   assert.equal(await familyOf(loop, { owner: 'o', repo: 'r' }, 9), 7);
 });
 
+test('a parent in another repository is no family', async () => {
+  const { parentOf, familyOf } = require('../../../issue-agent/lib/family');
+  const at = (r) => `https://api.github.com/repos/${r}`;
+  const cross = fake.github({ [PARENT]: ({ issue_number: n }) => (n === 9 ? { number: 105, repository_url: at('o/upstream') } : fake.notFound()) });
+  assert.equal(await parentOf(cross, { owner: 'o', repo: 'r' }, 9), 0);
+  assert.equal(await familyOf(cross, { owner: 'o', repo: 'r' }, 9), 9);
+  const home = fake.github({ [PARENT]: ({ issue_number: n }) => (n === 9 ? { number: 3, repository_url: at('O/R') } : fake.notFound()) });
+  assert.equal(await familyOf(home, { owner: 'o', repo: 'r' }, 9), 3);
+});
+
 const APPROVE = { label: 'spec approved', labels: [...OPTED_IN, 'spec'] };
 const sub = (number, state, labels = ['agent']) => ({ number, state, labels: labels.map((name) => ({ name })) });
 

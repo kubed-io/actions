@@ -3,10 +3,13 @@
 
 const DEPTH = 8;
 
-// the issue's parent, 0 for none
+// the issue's parent, 0 for none. A parent in another repository is none: a family shares
+// branches, so it lives in one repository, and a cross-repo parent is an upstream epic.
 async function parentOf(github, { owner, repo }, number) {
   try {
     const { data } = await github.request('GET /repos/{owner}/{repo}/issues/{issue_number}/parent', { owner, repo, issue_number: number });
+    const home = data?.repository_url;
+    if (home && !home.toLowerCase().endsWith(`/repos/${owner}/${repo}`.toLowerCase())) return 0;
     return Number(data?.number) || 0;
   } catch (e) {
     if (e.status === 404) return 0;
