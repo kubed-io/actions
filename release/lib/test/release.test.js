@@ -44,6 +44,13 @@ test('collectFiles: one entry per file across the artifact folders, sorted by na
   }
 });
 
+test('collectFiles: a lone artifact downloaded without its folder is read as one', () => {
+  const dir = tmp();
+  put(dir, 'dummy.txt', 'dummy');
+  put(dir, 'docs/readme.md', 'nested');
+  assert.deepEqual(release.collectFiles(dir).map((f) => [f.name, f.path]), [['dummy.txt', path.join(dir, 'dummy.txt')]]);
+});
+
 test('collectFiles: a missing dir has no files', () => {
   assert.deepEqual(release.collectFiles(path.join(tmp(), 'nope')), []);
 });

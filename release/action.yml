@@ -39,7 +39,8 @@ runs:
   steps:
 
   # one folder per artifact, never merged: two artifacts with the same file name would
-  # overwrite each other without a word
+  # overwrite each other without a word. A lone match comes without its folder, and no match
+  # downloads nothing and passes (v8 on the runner, 2026-12-09)
   - name: Download the Assets
     uses: actions/download-artifact@v8
     with:

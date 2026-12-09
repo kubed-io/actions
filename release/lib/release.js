@@ -1,8 +1,9 @@
 // The release step's pure half: the files to attach, the prerelease flags, the release body
 // with its CI badges, and the step summary. action.yml creates the release from the outputs.
 //
-// ASSETS_DIR holds one folder per downloaded artifact; a file's name is its asset name, so two
-// artifacts may not ship the same one.
+// ASSETS_DIR holds one folder per downloaded artifact, or a lone artifact's files themselves:
+// download-artifact makes no folder when only one matches. A file's name is its asset name, so
+// two artifacts may not ship the same one.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -12,21 +13,23 @@ function collectFiles(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
   const files = [];
   const seen = new Map();
-  for (const sub of fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())) {
-    for (const entry of fs.readdirSync(path.join(dir, sub.name), { withFileTypes: true })) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const artifacts = entries.some((e) => e.isFile()) ? [''] : entries.filter((e) => e.isDirectory()).map((e) => e.name);
+  for (const artifact of artifacts) {
+    for (const entry of fs.readdirSync(path.join(dir, artifact), { withFileTypes: true })) {
       if (!entry.isFile()) continue;
       if (seen.has(entry.name)) {
-        throw new Error(`${entry.name} is in two artifacts, ${seen.get(entry.name)} and ${sub.name}: an asset name must be unique`);
+        throw new Error(`${entry.name} is in two artifacts, ${seen.get(entry.name)} and ${artifact}: an asset name must be unique`);
       }
-      seen.set(entry.name, sub.name);
-      const file = path.resolve(dir, sub.name, entry.name);
+      seen.set(entry.name, artifact);
+      const file = path.resolve(dir, artifact, entry.name);
       const bytes = fs.readFileSync(file);
       files.push({
         name: entry.name,
         path: file,
         size: bytes.length,
         sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-        artifact: sub.name,
+        artifact,
       });
     }
   }
