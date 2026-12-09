@@ -33,9 +33,9 @@ function collectFiles(dir) {
   return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-// a semver pre-release, the hyphen after the version (v1.2.3-rc.1), is never the latest
+// a tag with a hyphen (v1.2.3-rc.1, v2-beta) is a prerelease, and a prerelease is never the latest
 function releaseFlags(tag) {
-  const prerelease = /\d+\.\d+\.\d+-/.test(tag);
+  const prerelease = tag.includes('-');
   return { prerelease, makeLatest: prerelease ? 'false' : 'true' };
 }
 

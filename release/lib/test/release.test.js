@@ -58,6 +58,7 @@ test('collectFiles: two artifacts with the same file name throw, naming both', (
 test('releaseFlags: a release is latest, a prerelease is not', () => {
   assert.deepEqual(release.releaseFlags('v1.2.3'), { prerelease: false, makeLatest: 'true' });
   assert.deepEqual(release.releaseFlags('v1.2.3-rc.1'), { prerelease: true, makeLatest: 'false' });
+  assert.deepEqual(release.releaseFlags('v1.2-rc1'), { prerelease: true, makeLatest: 'false' });
 });
 
 test('composeBody: badges, a blank line, the notes, a blank line, the footer', () => {
