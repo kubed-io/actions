@@ -1,0 +1,90 @@
+name: Release
+description: >
+  Creates the repo's GitHub Release from the run's `release-assets-*` artifacts and its
+  `release-notes` artifact: the house body (the run's badge, the `badges`, the notes, the
+  `footer`), a prerelease when the tag has a `-`, and the step summary on every run.
+  `dry_run` skips only the release itself.
+
+inputs:
+  tag:
+    description: The release's name and tag.
+    required: true
+  token:
+    description: The token that creates the release; it needs contents write.
+    required: false
+    default: ${{ github.token }}
+  badges:
+    description: Workflow file names, one per line, whose badges follow the run's own.
+    required: false
+    default: ""
+  footer:
+    description: Markdown after the notes.
+    required: false
+    default: ""
+  dry_run:
+    description: Compose, check and summarize everything, but create no release.
+    required: false
+    default: "false"
+
+outputs:
+  url:
+    description: The release's page; empty on a dry run.
+    value: ${{ steps.release.outputs.url }}
+  files:
+    description: The attached files as JSON, `[{name, size, sha256}]`.
+    value: ${{ steps.compose.outputs.files_json }}
+
+runs:
+  using: composite
+  steps:
+
+  # one folder per artifact, never merged: two artifacts with the same file name would
+  # overwrite each other without a word
+  - name: Download the Assets
+    uses: actions/download-artifact@v8
+    with:
+      pattern: release-assets-*
+      path: ${{ runner.temp }}/release/assets
+
+  - name: Download the Notes
+    uses: actions/download-artifact@v8
+    with:
+      name: release-notes
+      path: ${{ runner.temp }}/release/notes
+
+  - name: Compose
+    id: compose
+    uses: actions/github-script@v9
+    env:
+      TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      BADGES: ${{ inputs.badges }}
+      FOOTER: ${{ inputs.footer }}
+      ASSETS_DIR: ${{ runner.temp }}/release/assets
+      NOTES_FILE: ${{ runner.temp }}/release/notes/release-notes.md
+      OUT_DIR: ${{ runner.temp }}/release/out
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/release.js`).run({ core });
+
+  - name: Release
+    id: release
+    if: inputs.dry_run != 'true'
+    uses: softprops/action-gh-release@v3.0.5
+    with:
+      name: ${{ inputs.tag }}
+      tag_name: ${{ inputs.tag }}
+      prerelease: ${{ steps.compose.outputs.prerelease }}
+      make_latest: ${{ steps.compose.outputs.make_latest }}
+      body_path: ${{ steps.compose.outputs.body_path }}
+      files: ${{ steps.compose.outputs.files }}
+      fail_on_unmatched_files: true
+      token: ${{ inputs.token }}
+
+  - name: Summary
+    if: inputs.dry_run != 'true'
+    shell: bash
+    env:
+      URL: ${{ steps.release.outputs.url }}
+    run: |
+      echo "Released: $URL" >> "$GITHUB_STEP_SUMMARY"

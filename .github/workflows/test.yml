@@ -57,3 +57,121 @@ jobs:
         test "$TEMPLATE" = bug
         jq -e '.required | index("what-happened")' "$BUG"
         jq -e '.properties.sub_issues.items.properties.type.enum == ["Feature","Bug"]' "$CATALOG"
+
+  # release on a real runner, with no assets: run artifacts are shared by every job, so this
+  # runs before `release` uploads its own
+  release-empty:
+    name: Release (no assets)
+    runs-on: ubuntu-26.04
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Write the Notes
+      run: echo 'test notes' > "$RUNNER_TEMP/release-notes.md"
+
+    - name: Upload the Notes
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-notes
+        path: ${{ runner.temp }}/release-notes.md
+        overwrite: true
+
+    - name: Dry Run
+      id: dry
+      uses: ./release
+      with:
+        tag: v0.0.0-test.${{ github.run_id }}.${{ github.run_attempt }}
+        dry_run: true
+
+    - name: Check
+      env:
+        FILES: ${{ steps.dry.outputs.files }}
+      run: test "$FILES" = '[]'
+
+  # release on a real runner: a throwaway prerelease made, checked and deleted. A fork's PR
+  # has no write token
+  release:
+    name: Release
+    needs: release-empty
+    if: >-
+      !cancelled() && (github.event_name == 'push'
+      || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    env:
+      TAG: v0.0.0-test.${{ github.run_id }}.${{ github.run_attempt }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Write the Files
+      run: |
+        mkdir -p "$RUNNER_TEMP/assets"
+        echo 'dummy' > "$RUNNER_TEMP/assets/dummy.txt"
+        echo 'test notes' > "$RUNNER_TEMP/release-notes.md"
+
+    - name: Upload the Asset
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-assets-test
+        path: ${{ runner.temp }}/assets/dummy.txt
+        overwrite: true
+
+    - name: Upload the Notes
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-notes
+        path: ${{ runner.temp }}/release-notes.md
+        overwrite: true
+
+    - name: Dry Run
+      uses: ./release
+      with:
+        tag: ${{ env.TAG }}
+        dry_run: true
+
+    - name: Check the Dry Run
+      run: |
+        if gh release view "$TAG"; then
+          echo "::error::the dry run created $TAG"
+          exit 1
+        fi
+
+    - name: Release
+      uses: ./release
+      with:
+        tag: ${{ env.TAG }}
+        badges: test.yml
+
+    - name: Check the Release
+      run: |
+        gh release view "$TAG" --json body,assets,isPrerelease > release.json
+        jq -e '.body | contains("test notes")' release.json
+        jq -e '[.assets[].name] == ["dummy.txt"]' release.json
+        jq -e '.isPrerelease' release.json
+
+    - name: Release Again
+      uses: ./release
+      with:
+        tag: ${{ env.TAG }}
+        badges: test.yml
+
+    - name: Check the Assets
+      run: gh release view "$TAG" --json assets --jq '.assets | length' | grep -qx 1
+
+    - name: Delete the Release
+      if: always()
+      run: |
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          gh release delete "$TAG" --cleanup-tag --yes
+        fi
