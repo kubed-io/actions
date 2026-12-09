@@ -44,11 +44,35 @@ test('collectFiles: one entry per file across the artifact folders, sorted by na
   }
 });
 
-test('collectFiles: a lone artifact downloaded without its folder is read as one', () => {
+test('collectFiles: a file nested in one of several artifacts is attached', () => {
   const dir = tmp();
-  put(dir, 'dummy.txt', 'dummy');
-  put(dir, 'docs/readme.md', 'nested');
-  assert.deepEqual(release.collectFiles(dir).map((f) => [f.name, f.path]), [['dummy.txt', path.join(dir, 'dummy.txt')]]);
+  put(dir, 'release-assets-a/x.whl', 'wheel');
+  put(dir, 'release-assets-b/docs/readme.md', 'nested');
+  assert.deepEqual(release.collectFiles(dir).map((f) => [f.name, f.artifact]), [['readme.md', 'release-assets-b'], ['x.whl', 'release-assets-a']]);
+});
+
+test('collectFiles: an artifact uploaded from several paths keeps them all', () => {
+  const dir = tmp();
+  const whl = put(dir, 'release-assets-x/dist/a.whl', 'wheel');
+  const zip = put(dir, 'release-assets-x/plugin/b.zip', 'zip');
+  assert.deepEqual(release.collectFiles(dir).map((f) => [f.name, f.path]), [['a.whl', whl], ['b.zip', zip]]);
+});
+
+test('collectFiles: a lone artifact downloaded flat, without its folder, is read', () => {
+  const dir = tmp();
+  const file = put(dir, 'dummy.txt', 'dummy');
+  assert.deepEqual(release.collectFiles(dir).map((f) => [f.name, f.path, f.artifact]), [['dummy.txt', file, '']]);
+});
+
+test('collectFiles: one basename at two depths throws, naming both paths', () => {
+  const dir = tmp();
+  put(dir, 'release-assets-x/x.zip', '1');
+  put(dir, 'release-assets-x/sub/x.zip', '2');
+  assert.throws(() => release.collectFiles(dir), (err) => err.message.includes('release-assets-x/x.zip') && err.message.includes('release-assets-x/sub/x.zip'));
+});
+
+test('collectFiles: an empty dir has no files', () => {
+  assert.deepEqual(release.collectFiles(tmp()), []);
 });
 
 test('collectFiles: a missing dir has no files', () => {
@@ -59,7 +83,7 @@ test('collectFiles: two artifacts with the same file name throw, naming both', (
   const dir = tmp();
   put(dir, 'a/x.zip', '1');
   put(dir, 'b/x.zip', '2');
-  assert.throws(() => release.collectFiles(dir), (err) => /\ba\b/.test(err.message) && /\bb\b/.test(err.message) && /x\.zip/.test(err.message));
+  assert.throws(() => release.collectFiles(dir), (err) => err.message.includes('a/x.zip') && err.message.includes('b/x.zip'));
 });
 
 test('releaseFlags: a release is latest, a prerelease is not', () => {
@@ -148,7 +172,8 @@ test('run: missing notes fail the step, after the summary', async () => {
   const core = fake.core();
   await release.run({ core, env });
   assert.equal(core.failures.length, 1);
-  assert.match(core.failures[0], /notes/);
+  assert.match(core.failures[0], /release-notes\.md/);
+  assert.match(core.failures[0], /release-notes artifact/);
   assert.ok(core.summaryText().includes('v1.2.3-rc.1'));
   assert.equal(core.outputs.body_path, undefined);
 });

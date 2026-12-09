@@ -8,17 +8,20 @@ that names `softprops/action-gh-release`.
 | `release-assets-<anything>` | any job in the run | every file in it is attached to the release |
 | `release-notes` | the version job | its `release-notes.md` is the notes part of the body |
 
-The suffix names the contributor (`release-assets-pypi`). Empty notes, or one file name in
-two artifacts, fail the job before anything is released; no files at all is fine.
+The suffix names the contributor (`release-assets-pypi`). Every file at any depth is attached
+under its own name. Empty notes, or one file name twice, fail the job before anything is
+released; no files at all is fine.
 
 The body is the run's own badge, a badge per workflow in `badges`, the notes, then `footer`.
 A tag with a `-` is a prerelease, never marked latest. The step summary shows the body and
 the files with their size and sha256 on every run; a dry run skips only the release. Running
 it again updates the same release and replaces same-name files.
 
-```yaml
+````yaml
 release:
-  needs: [version, pypi]
+  needs: [version, package, pypi]
+  # a dry run skips the pypi upload, and still proves the body and the files here
+  if: ${{ !cancelled() && needs.package.result == 'success' && (needs.pypi.result == 'success' || (inputs.dry_run && needs.pypi.result == 'skipped')) }}
   permissions:
     contents: write
   steps:
@@ -32,8 +35,14 @@ release:
       footer: |
         ## Install
 
+        ```sh
         pip install my-package
-```
+        ```
+````
+
+A re-run of the release job downloads the run's artifacts again, so it works only while they
+exist: the notes artifact's retention bounds the re-run window. softprops reads each file as a
+glob, so a file name with `[`, `*`, `?`, `{` or a comma is not supported.
 
 | Input | Default | |
 |---|---|---|

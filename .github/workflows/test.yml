@@ -87,10 +87,15 @@ jobs:
         tag: v0.0.0-test.${{ github.run_id }}.${{ github.run_attempt }}
         dry_run: true
 
+    # a re-run still sees the first attempt's release-assets-* artifacts
     - name: Check
       env:
         FILES: ${{ steps.dry.outputs.files }}
-      run: test "$FILES" = '[]'
+        ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        if [ "$ATTEMPT" = 1 ]; then
+          test "$FILES" = '[]'
+        fi
 
   # release on a real runner: a throwaway prerelease made, checked and deleted. A fork's PR
   # has no write token
@@ -116,8 +121,9 @@ jobs:
 
     - name: Write the Files
       run: |
-        mkdir -p "$RUNNER_TEMP/assets"
+        mkdir -p "$RUNNER_TEMP/assets" "$RUNNER_TEMP/assets2/nested"
         echo 'dummy' > "$RUNNER_TEMP/assets/dummy.txt"
+        echo 'dummy2' > "$RUNNER_TEMP/assets2/nested/dummy2.txt"
         echo 'test notes' > "$RUNNER_TEMP/release-notes.md"
 
     - name: Upload the Asset
@@ -125,6 +131,14 @@ jobs:
       with:
         name: release-assets-test
         path: ${{ runner.temp }}/assets/dummy.txt
+        overwrite: true
+
+    # a second contributor, its file one folder down
+    - name: Upload the Second Asset
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-assets-test2
+        path: ${{ runner.temp }}/assets2
         overwrite: true
 
     - name: Upload the Notes
@@ -157,7 +171,7 @@ jobs:
       run: |
         gh release view "$TAG" --json body,assets,isPrerelease > release.json
         jq -e '.body | contains("test notes")' release.json
-        jq -e '[.assets[].name] == ["dummy.txt"]' release.json
+        jq -e '[.assets[].name] | sort == ["dummy.txt", "dummy2.txt"]' release.json
         jq -e '.isPrerelease' release.json
 
     - name: Release Again
@@ -167,11 +181,14 @@ jobs:
         badges: test.yml
 
     - name: Check the Assets
-      run: gh release view "$TAG" --json assets --jq '.assets | length' | grep -qx 1
+      run: gh release view "$TAG" --json assets --jq '.assets | length' | grep -qx 2
 
     - name: Delete the Release
       if: always()
       run: |
         if gh release view "$TAG" > /dev/null 2>&1; then
           gh release delete "$TAG" --cleanup-tag --yes
+        fi
+        if gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG"
         fi

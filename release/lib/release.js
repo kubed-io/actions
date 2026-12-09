@@ -1,9 +1,9 @@
 // The release step's pure half: the files to attach, the prerelease flags, the release body
 // with its CI badges, and the step summary. action.yml creates the release from the outputs.
 //
-// ASSETS_DIR holds one folder per downloaded artifact, or a lone artifact's files themselves:
-// download-artifact makes no folder when only one matches. A file's name is its asset name, so
-// two artifacts may not ship the same one.
+// ASSETS_DIR holds the downloaded artifacts: a folder each, or a lone artifact's files flat in
+// it (download-artifact makes no folder when only one matches). Every file at any depth is an
+// asset named by its basename, so no two may share one.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -13,26 +13,31 @@ function collectFiles(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
   const files = [];
   const seen = new Map();
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  const artifacts = entries.some((e) => e.isFile()) ? [''] : entries.filter((e) => e.isDirectory()).map((e) => e.name);
-  for (const artifact of artifacts) {
-    for (const entry of fs.readdirSync(path.join(dir, artifact), { withFileTypes: true })) {
+  const walk = (rel) => {
+    for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(relPath);
+        continue;
+      }
       if (!entry.isFile()) continue;
       if (seen.has(entry.name)) {
-        throw new Error(`${entry.name} is in two artifacts, ${seen.get(entry.name)} and ${artifact}: an asset name must be unique`);
+        throw new Error(`${entry.name} is at ${seen.get(entry.name)} and at ${relPath}: an asset name must be unique`);
       }
-      seen.set(entry.name, artifact);
-      const file = path.resolve(dir, artifact, entry.name);
+      seen.set(entry.name, relPath);
+      const file = path.resolve(dir, relPath);
       const bytes = fs.readFileSync(file);
       files.push({
         name: entry.name,
         path: file,
         size: bytes.length,
         sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-        artifact,
+        // the first folder is the artifact's, when download-artifact made one
+        artifact: rel ? rel.split('/')[0] : '',
       });
     }
-  }
+  };
+  walk('');
   return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
@@ -50,7 +55,7 @@ function badge(workflows, file, link) {
 
 // the run's own badge links to this run; the others to their workflow
 function composeBody({ serverUrl, repository, runId, workflowRef, badges = [], notes = '', footer = '' }) {
-  if (!notes.trim()) throw new Error('The release notes are empty: write them to the notes file before the release step');
+  if (!notes.trim()) throw new Error('The release notes are missing or empty: the release-notes artifact must hold release-notes.md');
   const actions = `${serverUrl}/${repository}/actions`;
   const workflows = `${actions}/workflows`;
   const lines = [];
