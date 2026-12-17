@@ -304,12 +304,28 @@ jobs:
           exit 1
         fi
         gh api "repos/$GH_REPO/actions/jobs/$job/logs" > "$RUNNER_TEMP/dry-run.log"
-        # openssl's own text form, 15 bytes a line, as well as the bare hex
-        colons=$(printf '%s' "${hex:0:30}" | sed 's/../&:/g')
-        for form in "$hex" "$colons"; do
-          if grep -qiF -- "$form" "$RUNNER_TEMP/dry-run.log"; then
-            echo "::error::the dry run's log holds the key's seed"
+        # the hex is masked in the log, so it proves nothing; these forms are not masked
+        if grep -qF -- 'PRIVATE KEY-----' "$RUNNER_TEMP/dry-run.log"; then
+          echo "::error::the dry run's log holds a PEM header"
+          exit 1
+        fi
+        (
+          umask 077
+          printf '%s\n' "$KEY" | grep -v -e '^-----' -e '^$' > "$RUNNER_TEMP/pem-lines"
+          # a short last line would match a timestamp, so only whole lines count
+          printf '%s\n' "$KEY" | openssl pkey -noout -text | sed -n '/priv:/,/pub:/p' \
+            | sed '1d;$d' | tr -d ' ' | awk 'length >= 30' > "$RUNNER_TEMP/colon-lines"
+        )
+        for lines in pem-lines colon-lines; do
+          if [ ! -s "$RUNNER_TEMP/$lines" ]; then
+            echo "::error::no $lines to look for"
+            exit 1
+          fi
+          if grep -qF -f "$RUNNER_TEMP/$lines" "$RUNNER_TEMP/dry-run.log"; then
+            rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"
+            echo "::error::the dry run's log holds the key in its $lines form"
             exit 1
           fi
         done
-        echo "the dry run's log ($(wc -l < "$RUNNER_TEMP/dry-run.log") lines) holds no part of the seed"
+        rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"
+        echo "the dry run's log ($(wc -l < "$RUNNER_TEMP/dry-run.log") lines) holds no unmasked form of the key"

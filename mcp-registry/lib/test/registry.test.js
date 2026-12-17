@@ -125,6 +125,24 @@ test('runPublish decide: asks the registry for the name\'s versions', async () =
   assert.match(down.failures[0], /503/);
 });
 
+test('runPublish decide: follows the registry\'s cursor to a version on a later page', async () => {
+  const pages = {
+    '': { servers: [{ server: { version: '0.0.2' } }], metadata: { count: 1, nextCursor: 'io.kubed/x:0.0.2' } },
+    'io.kubed/x:0.0.2': { servers: [{ server: { version: '0.0.1' } }], metadata: { count: 1 } },
+  };
+  const calls = [];
+  const paged = async (url) => {
+    calls.push(url);
+    const body = pages[new URL(url).searchParams.get('cursor') || ''];
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  const core = fake.core();
+  await registry.runPublish({ core, fetch: paged, env: { PHASE: 'decide', NAME: 'io.kubed/x', VERSION: '0.0.1' } });
+  assert.equal(core.outputs.decision, 'already-published');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /[?&]cursor=io\.kubed%2Fx%3A0\.0\.2$/);
+});
+
 test('runPublish summary: the result from the decision and the publish', async () => {
   const cases = [
     [{ DRY_RUN: 'true', DECISION: 'publish' }, 'dry-run'],

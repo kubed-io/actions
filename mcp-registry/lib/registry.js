@@ -54,13 +54,21 @@ const writeServer = (file, server) => fs.writeFileSync(path.resolve(file), `${JS
 
 const entryUrl = (name, version) => `${REGISTRY}/v0.1/servers/${encodeURIComponent(name)}/versions/${version}`;
 
-// a name the registry has never seen answers 404, the same as no versions
+// a name the registry has never seen answers 404, the same as no versions. The list answers a
+// page at a time: metadata.nextCursor names the next, and is absent on the last
 async function existingVersions(name, fetchFn) {
-  const res = await fetchFn(`${REGISTRY}/v0.1/servers/${encodeURIComponent(name)}/versions`);
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(`The registry answered ${res.status} for ${name}'s versions: ${await res.text()}`);
-  const body = await res.json();
-  return (body.servers || []).map((s) => s.server.version);
+  const base = `${REGISTRY}/v0.1/servers/${encodeURIComponent(name)}/versions`;
+  const versions = [];
+  let cursor = '';
+  do {
+    const res = await fetchFn(cursor ? `${base}?cursor=${encodeURIComponent(cursor)}` : base);
+    if (res.status === 404) return versions;
+    if (!res.ok) throw new Error(`The registry answered ${res.status} for ${name}'s versions: ${await res.text()}`);
+    const body = await res.json();
+    versions.push(...(body.servers || []).map((s) => s.server.version));
+    cursor = body.metadata?.nextCursor || '';
+  } while (cursor);
+  return versions;
 }
 
 function resultOf({ dryRun, decision, publish }) {
