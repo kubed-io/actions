@@ -1,0 +1,165 @@
+name: MCP Registry
+description: >
+  Publishes the tag's server.json to the official MCP Registry, logged in by the domain's DNS
+  Ed25519 key. It fails when the file's version is not the tag's, reports success when the
+  registry already holds this version, skips a prerelease, and writes the step summary on every
+  run. `dry_run` stamps the tag's version, validates and logs in, and publishes nothing.
+
+inputs:
+  tag:
+    description: The release's tag.
+    required: true
+  private_key:
+    description: The domain's Ed25519 private key, a PKCS#8 PEM.
+    required: true
+  domain:
+    description: The domain whose TXT record holds the public key.
+    required: false
+    default: kubed.io
+  dry_run:
+    description: Validate and log in, but publish nothing.
+    required: false
+    default: "false"
+  server_json:
+    description: The server.json to publish, from the repo's root.
+    required: false
+    default: server.json
+
+outputs:
+  name:
+    description: The server's name in the registry.
+    value: ${{ steps.prepare.outputs.name }}
+  version:
+    description: The version published, or that would be.
+    value: ${{ steps.prepare.outputs.version || steps.gate.outputs.version }}
+  result:
+    description: published, already-published, dry-run or skipped-prerelease.
+    value: ${{ steps.gate.outputs.outcome || steps.summary.outputs.outcome }}
+
+runs:
+  using: composite
+  steps:
+
+  - name: Gate
+    id: gate
+    uses: actions/github-script@v9
+    env:
+      PHASE: gate
+      TAG: ${{ inputs.tag }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/registry.js`).runPublish({ core });
+
+  # the tag's commit is the release commit, the one version-bump put server.json in
+  - name: Checkout
+    if: steps.gate.outputs.skip == 'false'
+    uses: actions/checkout@v7
+    with:
+      ref: ${{ inputs.dry_run != 'true' && format('refs/tags/{0}', inputs.tag) || '' }}
+      persist-credentials: false
+
+  - name: Prepare
+    id: prepare
+    if: steps.gate.outputs.skip == 'false'
+    uses: actions/github-script@v9
+    env:
+      PHASE: prepare
+      TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      SERVER_JSON: ${{ inputs.server_json }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/registry.js`).runPublish({ core });
+
+  # the sums are the release's own registry_<version>_checksums.txt, kept here so a replaced
+  # asset fails rather than being trusted with the key
+  - name: Install mcp-publisher
+    id: install
+    if: steps.gate.outputs.skip == 'false'
+    shell: bash
+    env:
+      PUBLISHER_VERSION: 1.8.34
+    run: |
+      case "$RUNNER_OS/$RUNNER_ARCH" in
+        Linux/X64) arch=amd64 sum=30151c42b54148b753b35822aad96b3c408455adbd253a88a41acf94b00a8692 ;;
+        Linux/ARM64) arch=arm64 sum=507da843cfb64af8176173867cca13429d2c0917b675b04e2bbf68bbbb945435 ;;
+        *) echo "::error::mcp-publisher is pinned for Linux X64 and ARM64 only, not $RUNNER_OS/$RUNNER_ARCH"; exit 1 ;;
+      esac
+      dir="$RUNNER_TEMP/mcp-publisher"
+      mkdir -p "$dir"
+      curl -fsSL -o "$dir/publisher.tar.gz" \
+        "https://github.com/modelcontextprotocol/registry/releases/download/v$PUBLISHER_VERSION/mcp-publisher_linux_$arch.tar.gz"
+      echo "$sum  $dir/publisher.tar.gz" | sha256sum -c -
+      tar -xzf "$dir/publisher.tar.gz" -C "$dir" mcp-publisher
+
+  - name: Validate
+    if: steps.gate.outputs.skip == 'false'
+    shell: bash
+    env:
+      SERVER_JSON: ${{ inputs.server_json }}
+    run: |
+      "$RUNNER_TEMP/mcp-publisher/mcp-publisher" validate "$SERVER_JSON"
+
+  # the seed is masked before anything can print it, and reaches mcp-publisher through its
+  # environment, never its command line
+  - name: Log In
+    if: steps.gate.outputs.skip == 'false'
+    shell: bash
+    env:
+      PRIVATE_KEY: ${{ inputs.private_key }}
+      DOMAIN: ${{ inputs.domain }}
+    run: |
+      hex=$(printf '%s\n' "$PRIVATE_KEY" | openssl pkey -noout -text | grep -A3 'priv:' | tail -n +2 | tr -d ' :\n' || true)
+      if [ "${#hex}" -ne 64 ]; then
+        echo "::error::private_key is not an Ed25519 PKCS#8 PEM"
+        exit 1
+      fi
+      echo "::add-mask::$hex"
+      if ! MCP_PRIVATE_KEY="$hex" "$RUNNER_TEMP/mcp-publisher/mcp-publisher" login dns --domain "$DOMAIN"; then
+        echo "::error::login failed: check the $DOMAIN TXT record against the key (orgs/kubed/mcp-market in the cluster repo)"
+        exit 1
+      fi
+
+  - name: Decide
+    id: decide
+    if: steps.gate.outputs.skip == 'false'
+    uses: actions/github-script@v9
+    env:
+      PHASE: decide
+      NAME: ${{ steps.prepare.outputs.name }}
+      VERSION: ${{ steps.prepare.outputs.version }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/registry.js`).runPublish({ core });
+
+  - name: Publish
+    id: publish
+    if: steps.gate.outputs.skip == 'false' && inputs.dry_run != 'true' && steps.decide.outputs.decision == 'publish'
+    shell: bash
+    env:
+      SERVER_JSON: ${{ inputs.server_json }}
+    run: |
+      "$RUNNER_TEMP/mcp-publisher/mcp-publisher" publish "$SERVER_JSON"
+
+  # the token outlives the job on a runner that is not thrown away
+  - name: Log Out
+    if: always() && steps.install.outcome == 'success'
+    shell: bash
+    run: |
+      "$RUNNER_TEMP/mcp-publisher/mcp-publisher" logout
+
+  - name: Summary
+    id: summary
+    if: always() && steps.gate.outputs.skip == 'false'
+    uses: actions/github-script@v9
+    env:
+      PHASE: summary
+      TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      NAME: ${{ steps.prepare.outputs.name }}
+      VERSION: ${{ steps.prepare.outputs.version }}
+      DECISION: ${{ steps.decide.outputs.decision }}
+      PUBLISH: ${{ steps.publish.outcome }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/registry.js`).runPublish({ core });

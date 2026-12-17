@@ -25,7 +25,7 @@ jobs:
         node-version: 24
 
     - name: Test
-      run: node --test 'issue-agent/lib/test/*.test.js' 'git/lib/test/*.test.js' 'pr-checks/lib/test/*.test.js' 'review-route/lib/test/*.test.js' 'pr-route/lib/test/*.test.js' 'issue-route/lib/test/*.test.js' 'k8s-summary/lib/test/*.test.js' 'kubectl/lib/test/*.test.js' 'comment/lib/test/*.test.js' 'issue-template/lib/test/*.test.js' 'pr-update/lib/test/*.test.js' 'release/lib/test/*.test.js'
+      run: node --test 'issue-agent/lib/test/*.test.js' 'git/lib/test/*.test.js' 'pr-checks/lib/test/*.test.js' 'review-route/lib/test/*.test.js' 'pr-route/lib/test/*.test.js' 'issue-route/lib/test/*.test.js' 'k8s-summary/lib/test/*.test.js' 'kubectl/lib/test/*.test.js' 'comment/lib/test/*.test.js' 'issue-template/lib/test/*.test.js' 'pr-update/lib/test/*.test.js' 'release/lib/test/*.test.js' 'mcp-registry/lib/test/*.test.js'
 
   # issue-template on a real runner: kubed-io/.github's forms, by type and as a catalog
   issue-template:
@@ -192,3 +192,139 @@ jobs:
         if gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
           gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG"
         fi
+
+  # mcp-registry on a real runner: the fixture validated and logged in with the org's key,
+  # published never. Fails until the key's TXT record is live. A fork's PR and Dependabot
+  # have no secrets
+  mcp-registry-dry-run:
+    name: MCP Registry (dry run)
+    if: >-
+      github.event_name == 'push'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-26.04
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Dry Run
+      id: dry
+      uses: ./mcp-registry
+      with:
+        tag: v0.0.1
+        private_key: ${{ secrets.MCP_REGISTRY_KEY }}
+        dry_run: true
+        server_json: mcp-registry/lib/test/server.json
+
+    - name: Check
+      env:
+        NAME: ${{ steps.dry.outputs.name }}
+        VERSION: ${{ steps.dry.outputs.version }}
+        RESULT: ${{ steps.dry.outputs.result }}
+      run: |
+        test "$NAME" = io.kubed/actions-test
+        test "$VERSION" = 0.0.1
+        test "$RESULT" = dry-run
+
+  # a key the TXT record does not hold must fail the login, and needs no secret
+  mcp-registry-wrong-key:
+    name: MCP Registry (wrong key)
+    runs-on: ubuntu-26.04
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Throwaway Key
+      id: key
+      run: |
+        {
+          echo 'pem<<PEM'
+          openssl genpkey -algorithm ed25519
+          echo 'PEM'
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Dry Run
+      id: dry
+      continue-on-error: true
+      uses: ./mcp-registry
+      with:
+        tag: v0.0.1
+        private_key: ${{ steps.key.outputs.pem }}
+        dry_run: true
+        server_json: mcp-registry/lib/test/server.json
+
+    - name: Check
+      env:
+        OUTCOME: ${{ steps.dry.outcome }}
+      run: |
+        if [ "$OUTCOME" != failure ]; then
+          echo "::error::a throwaway key logged in: the dry run's outcome is $OUTCOME"
+          exit 1
+        fi
+
+  # a running job cannot read its own log, so the dry run's is read once it has finished.
+  # The seed is derived here from the secret and only ever handed to grep
+  mcp-registry-log:
+    name: MCP Registry (no key in the log)
+    needs: mcp-registry-dry-run
+    if: ${{ !cancelled() && needs.mcp-registry-dry-run.result != 'skipped' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: read
+    steps:
+
+    - name: Check the Log
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        ATTEMPT: ${{ github.run_attempt }}
+        KEY: ${{ secrets.MCP_REGISTRY_KEY }}
+      run: |
+        if [ -z "$KEY" ]; then
+          echo "::error::MCP_REGISTRY_KEY is not set"
+          exit 1
+        fi
+        hex=$(printf '%s\n' "$KEY" | openssl pkey -noout -text | grep -A3 'priv:' | tail -n +2 | tr -d ' :\n' || true)
+        if [ "${#hex}" -ne 64 ]; then
+          echo "::error::MCP_REGISTRY_KEY is not an Ed25519 PKCS#8 PEM"
+          exit 1
+        fi
+        echo "::add-mask::$hex"
+        job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
+          --jq '.jobs[] | select(.name == "MCP Registry (dry run)") | .id')
+        if [ -z "$job" ]; then
+          echo "::error::no MCP Registry (dry run) job in attempt $ATTEMPT"
+          exit 1
+        fi
+        gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$job/logs" > "$RUNNER_TEMP/dry-run.log"
+        # the hex is masked in the log, so it proves nothing; these forms are not masked
+        if grep -qF -- 'PRIVATE KEY-----' "$RUNNER_TEMP/dry-run.log"; then
+          echo "::error::the dry run's log holds a PEM header"
+          exit 1
+        fi
+        trap 'rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"' EXIT
+        (
+          umask 077
+          printf '%s\n' "$KEY" | grep -v -e '^-----' -e '^$' > "$RUNNER_TEMP/pem-lines"
+          # a short last line would match a timestamp, so only whole lines count
+          printf '%s\n' "$KEY" | openssl pkey -noout -text | sed -n '/priv:/,/pub:/p' \
+            | sed '1d;$d' | tr -d ' ' | awk 'length >= 30' > "$RUNNER_TEMP/colon-lines"
+        )
+        for lines in pem-lines colon-lines; do
+          if [ ! -s "$RUNNER_TEMP/$lines" ]; then
+            echo "::error::no $lines to look for"
+            exit 1
+          fi
+          if grep -qF -f "$RUNNER_TEMP/$lines" "$RUNNER_TEMP/dry-run.log"; then
+            echo "::error::the dry run's log holds the key in its $lines form"
+            exit 1
+          fi
+        done
+        echo "the dry run's log ($(wc -l < "$RUNNER_TEMP/dry-run.log") lines) holds no unmasked form of the key"

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.kubed/actions-test",
+  "description": "A fixture for the mcp-registry action's tests; never published.",
+  "repository": {
+    "url": "https://github.com/kubed-io/actions",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "kubed-actions-test",
+      "version": "0.0.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      }
+    },
+    {
+      "registryType": "oci",
+      "identifier": "docker.io/kubed/actions-test:v0.0.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
