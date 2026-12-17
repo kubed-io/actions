@@ -60,8 +60,8 @@ function shBlock(label, cmd) {
 }
 
 // One label and one command per way in. PyPI, uvx and the MCP Registry never take a
-// prerelease, so a prerelease never names them. The registry has no page per server, so the
-// link is its API's entry.
+// prerelease, so a prerelease never names them. The registry site has no page per server (one
+// search page; /servers/<name> is a 404), so the link is the API entry for this release's version.
 function installSection({ serverUrl, repository, tag, prerelease, pypi = '', image = '', mcpRegistry = '', note = '', files = [] }) {
   if (!pypi && !image) return '';
   const version = tag.replace(/^v/, '');
@@ -72,14 +72,15 @@ function installSection({ serverUrl, repository, tag, prerelease, pypi = '', ima
     ways.push(shBlock('uvx', `uvx ${pypi}@${version}`));
   }
   if (image) ways.push(shBlock(`Docker Hub · [${image}:${tag}](https://hub.docker.com/r/${image})`, `docker pull ${image}:${tag}`));
-  const wheel = files.find((f) => f.name.endsWith('.whl'));
-  if (wheel) ways.push(shBlock('The wheel on this release', `pip install ${repoUrl}/releases/download/${tag}/${wheel.name}`));
+  const wheels = files.map((f) => f.name).filter((n) => n.endsWith('.whl')).sort();
+  if (wheels.length) ways.push(shBlock('The wheel on this release', wheels.map((n) => `pip install ${repoUrl}/releases/download/${tag}/${n}`).join('\n')));
+  // a pip install of the tag only means something for a Python package
   if (pypi) ways.push(shBlock('From the tag', `pip install git+${repoUrl}.git@${tag}`));
   if (mcpRegistry && !prerelease) {
-    ways.push(`MCP Registry · [${mcpRegistry}](${REGISTRY}/v0.1/servers/${encodeURIComponent(mcpRegistry)}/versions/latest)`);
+    ways.push(`MCP Registry · [${mcpRegistry}](${REGISTRY}/v0.1/servers/${encodeURIComponent(mcpRegistry)}/versions/${encodeURIComponent(version)})`);
   }
   const parts = ['## Install', ...ways];
-  if (note) parts.push(note);
+  if (note.trim()) parts.push(note);
   return parts.join('\n\n');
 }
 

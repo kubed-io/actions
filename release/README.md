@@ -42,8 +42,8 @@ release:
 ````
 
 A re-run of the release job downloads the run's artifacts again, so it works only while they
-exist: the notes artifact's retention bounds the re-run window. softprops reads each file as a
-glob, so a file name with `[`, `*`, `?`, `{` or a comma is not supported.
+exist: the notes artifact's retention bounds the re-run window. softprops reads each file as
+a glob, so a file name with `[`, `*`, `?`, `{` or a comma is not supported.
 
 | Input | Default | |
 |---|---|---|
