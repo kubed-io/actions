@@ -158,3 +158,12 @@ test('runPublish summary: the result from the decision and the publish', async (
     assert.match(core.summaryText(), /io\.kubed\/x/);
   }
 });
+
+test('existingVersions rejects a registry that repeats a cursor', async () => {
+  const fetchFn = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({ servers: [], metadata: { nextCursor: 'same' } }),
+  });
+  await assert.rejects(registry.existingVersions('io.example/x', fetchFn), /registry returned the cursor same twice/);
+});

@@ -60,6 +60,7 @@ async function existingVersions(name, fetchFn) {
   const base = `${REGISTRY}/v0.1/servers/${encodeURIComponent(name)}/versions`;
   const versions = [];
   let cursor = '';
+  const seen = new Set();
   do {
     const res = await fetchFn(cursor ? `${base}?cursor=${encodeURIComponent(cursor)}` : base);
     if (res.status === 404) return versions;
@@ -67,6 +68,8 @@ async function existingVersions(name, fetchFn) {
     const body = await res.json();
     versions.push(...(body.servers || []).map((s) => s.server.version));
     cursor = body.metadata?.nextCursor || '';
+    if (cursor && seen.has(cursor)) throw new Error(`registry returned the cursor ${cursor} twice`);
+    seen.add(cursor);
   } while (cursor);
   return versions;
 }

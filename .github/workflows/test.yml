@@ -309,6 +309,7 @@ jobs:
           echo "::error::the dry run's log holds a PEM header"
           exit 1
         fi
+        trap 'rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"' EXIT
         (
           umask 077
           printf '%s\n' "$KEY" | grep -v -e '^-----' -e '^$' > "$RUNNER_TEMP/pem-lines"
@@ -322,10 +323,8 @@ jobs:
             exit 1
           fi
           if grep -qF -f "$RUNNER_TEMP/$lines" "$RUNNER_TEMP/dry-run.log"; then
-            rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"
             echo "::error::the dry run's log holds the key in its $lines form"
             exit 1
           fi
         done
-        rm -f "$RUNNER_TEMP/pem-lines" "$RUNNER_TEMP/colon-lines"
         echo "the dry run's log ($(wc -l < "$RUNNER_TEMP/dry-run.log") lines) holds no unmasked form of the key"
