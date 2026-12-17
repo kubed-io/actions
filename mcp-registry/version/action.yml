@@ -1,0 +1,33 @@
+name: MCP Registry Version
+description: >
+  Writes a release's version into server.json in place: the top-level `version`, each package's
+  `version`, and each OCI identifier's tag. Run it before version-bump, which commits the file
+  through its `files:` input.
+
+inputs:
+  version:
+    description: The version to write; a leading `v` is dropped.
+    required: true
+  server_json:
+    description: The file to rewrite, from the workspace.
+    required: false
+    default: server.json
+
+outputs:
+  version:
+    description: The version written.
+    value: ${{ steps.stamp.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+
+  - name: Stamp
+    id: stamp
+    uses: actions/github-script@v9
+    env:
+      VERSION: ${{ inputs.version }}
+      SERVER_JSON: ${{ inputs.server_json }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/../lib/registry.js`).runVersion({ core });
