@@ -1,9 +1,9 @@
 name: Release
 description: >
   Creates the repo's GitHub Release from the run's `release-assets-*` artifacts and its
-  `release-notes` artifact: the house body (the run's badge, the `badges`, the notes, the
-  `footer`), a prerelease when the tag has a `-`, and the step summary on every run.
-  `dry_run` skips only the release itself.
+  `release-notes` artifact: the house body (the run's badge, the `badges`, the notes, an Install
+  section from `pypi`, `image` and `mcp_registry`, the `footer`), a prerelease when the tag has a
+  `-`, and the step summary on every run. `dry_run` skips only the release itself.
 
 inputs:
   tag:
@@ -17,8 +17,24 @@ inputs:
     description: Workflow file names, one per line, whose badges follow the run's own.
     required: false
     default: ""
+  pypi:
+    description: The PyPI distribution the Install section names.
+    required: false
+    default: ""
+  image:
+    description: The Docker Hub image, without a tag, the Install section names.
+    required: false
+    default: ""
+  mcp_registry:
+    description: The MCP Registry server name the Install section links to.
+    required: false
+    default: ""
+  install_note:
+    description: One line of markdown that ends the Install section.
+    required: false
+    default: ""
   footer:
-    description: Markdown after the notes.
+    description: Markdown after the notes and the Install section.
     required: false
     default: ""
   dry_run:
@@ -60,6 +76,10 @@ runs:
       TAG: ${{ inputs.tag }}
       DRY_RUN: ${{ inputs.dry_run }}
       BADGES: ${{ inputs.badges }}
+      PYPI: ${{ inputs.pypi }}
+      IMAGE: ${{ inputs.image }}
+      MCP_REGISTRY: ${{ inputs.mcp_registry }}
+      INSTALL_NOTE: ${{ inputs.install_note }}
       FOOTER: ${{ inputs.footer }}
       ASSETS_DIR: ${{ runner.temp }}/release/assets
       NOTES_FILE: ${{ runner.temp }}/release/notes/release-notes.md

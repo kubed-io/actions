@@ -111,6 +111,90 @@ test('composeBody: notes are taken verbatim', () => {
   assert.ok(release.composeBody({ ...CI, notes, footer: '' }).includes(notes));
 });
 
+const INSTALL = {
+  serverUrl: 'https://github.com',
+  repository: 'kubed-io/selenium-flow',
+  pypi: 'kubed-selenium-flow',
+  image: 'kubed/selenium-flow',
+  mcpRegistry: 'io.kubed/selenium-flow',
+  note: 'Set `GRID_URL` first: [Installing](https://github.com/kubed-io/selenium-flow/wiki/Installing)',
+  files: [{ name: 'kubed_selenium_flow-1.2.3-py3-none-any.whl' }, { name: 'kubed_selenium_flow-1.2.3.tar.gz' }],
+};
+const sh = (cmd) => ['```sh', cmd, '```'];
+
+test('installSection: a final release, every way to install, then the note', () => {
+  const md = release.installSection({ ...INSTALL, tag: 'v1.2.3', prerelease: false });
+  assert.equal(md, [
+    '## Install',
+    '',
+    'PyPI · [kubed-selenium-flow](https://pypi.org/project/kubed-selenium-flow/1.2.3/)',
+    ...sh('pip install kubed-selenium-flow==1.2.3'),
+    '',
+    'uvx',
+    ...sh('uvx kubed-selenium-flow@1.2.3'),
+    '',
+    'Docker Hub · [kubed/selenium-flow:v1.2.3](https://hub.docker.com/r/kubed/selenium-flow)',
+    ...sh('docker pull kubed/selenium-flow:v1.2.3'),
+    '',
+    'The wheel on this release',
+    ...sh('pip install https://github.com/kubed-io/selenium-flow/releases/download/v1.2.3/kubed_selenium_flow-1.2.3-py3-none-any.whl'),
+    '',
+    'From the tag',
+    ...sh('pip install git+https://github.com/kubed-io/selenium-flow.git@v1.2.3'),
+    '',
+    'MCP Registry · [io.kubed/selenium-flow](https://registry.modelcontextprotocol.io/v0.1/servers/io.kubed%2Fselenium-flow/versions/1.2.3)',
+    '',
+    INSTALL.note,
+  ].join('\n'));
+});
+
+test('installSection: a prerelease leaves out PyPI, uvx and the registry, and keeps the rest', () => {
+  const md = release.installSection({ ...INSTALL, tag: 'v1.2.3-rc.1', prerelease: true });
+  for (const gone of ['PyPI', 'pypi.org', 'uvx', 'pip install kubed-selenium-flow==', 'MCP Registry', 'registry.modelcontextprotocol.io']) {
+    assert.ok(!md.includes(gone), `${gone} is in a prerelease`);
+  }
+  assert.ok(md.includes('docker pull kubed/selenium-flow:v1.2.3-rc.1'));
+  assert.ok(md.includes('releases/download/v1.2.3-rc.1/kubed_selenium_flow-1.2.3-py3-none-any.whl'));
+  assert.ok(md.includes('pip install git+https://github.com/kubed-io/selenium-flow.git@v1.2.3-rc.1'));
+  assert.ok(md.endsWith(`\n\n${INSTALL.note}`));
+});
+
+test('installSection: no pypi and no image is no section', () => {
+  assert.equal(release.installSection({ ...INSTALL, tag: 'v1.2.3', prerelease: false, pypi: '', image: '' }), '');
+});
+
+test('installSection: no wheel among the files is no wheel line', () => {
+  const md = release.installSection({ ...INSTALL, tag: 'v1.2.3', prerelease: false, files: [{ name: 'x.tar.gz' }] });
+  assert.ok(!md.includes('releases/download'));
+  assert.ok(!md.includes('The wheel'));
+  assert.ok(md.includes('From the tag'));
+});
+
+test('installSection: the note and the names pass through byte for byte', () => {
+  const note = '`x` $HOME ${{ github.token }} $(id)';
+  const md = release.installSection({ ...INSTALL, tag: 'v1.2.3', prerelease: false, pypi: 'a$b', image: 'c`d', note });
+  assert.ok(md.endsWith(`\n\n${note}`));
+  assert.ok(md.includes('pip install a$b==1.2.3'));
+  assert.ok(md.includes('docker pull c`d:v1.2.3'));
+});
+
+test('installSection: every wheel gets its own line, sorted by name', () => {
+  const files = [{ name: 'b-1.2.3-py3-none-any.whl' }, { name: 'a-1.2.3-py3-none-any.whl' }];
+  const md = release.installSection({ ...INSTALL, files, tag: 'v1.2.3', prerelease: false });
+  const base = 'pip install https://github.com/kubed-io/selenium-flow/releases/download/v1.2.3/';
+  assert.ok(md.includes(['The wheel on this release', ...sh(`${base}a-1.2.3-py3-none-any.whl\n${base}b-1.2.3-py3-none-any.whl`)].join('\n')));
+});
+
+test('installSection: a whitespace-only note adds nothing', () => {
+  const md = release.installSection({ ...INSTALL, tag: 'v1.2.3', prerelease: false, note: '  \n ' });
+  assert.ok(md.endsWith('versions/1.2.3)'));
+});
+
+test('composeBody: the install section goes after the notes and before the footer', () => {
+  const body = release.composeBody({ ...CI, notes: 'The notes.', install: '## Install\n\nx', footer: 'The footer.' });
+  assert.equal(body, [...BADGES, '', 'The notes.', '', '## Install', '', 'x', '', 'The footer.'].join('\n') + '\n');
+});
+
 test('summaryMarkdown: a dry run shows the tag, the whole body and a row per file', () => {
   const body = release.composeBody({ ...CI, notes: 'The notes.', footer: 'The footer.' });
   const files = [
@@ -164,6 +248,21 @@ test('run: writes the body, sets every output and the summary', async () => {
   assert.equal(core.outputs.make_latest, 'false');
   assert.match(core.summaryText(), /Dry run/);
   assert.ok(core.summaryText().includes(body));
+});
+
+test('run: the install inputs reach the body, between the notes and the footer', async () => {
+  const { dir, env } = runEnv({ TAG: 'v1.2.3', PYPI: 'kubed-selenium-flow', IMAGE: 'kubed/selenium-flow', MCP_REGISTRY: 'io.kubed/selenium-flow', INSTALL_NOTE: 'The note.' });
+  put(dir, 'assets/dist/kubed_selenium_flow-1.2.3-py3-none-any.whl', 'wheel');
+  const core = fake.core();
+  await release.run({ core, env });
+  assert.deepEqual(core.failures, []);
+  const body = fs.readFileSync(core.outputs.body_path, 'utf8');
+  const install = release.installSection({
+    serverUrl: CI.serverUrl, repository: CI.repository, tag: 'v1.2.3', prerelease: false,
+    pypi: 'kubed-selenium-flow', image: 'kubed/selenium-flow', mcpRegistry: 'io.kubed/selenium-flow',
+    note: 'The note.', files: [{ name: 'kubed_selenium_flow-1.2.3-py3-none-any.whl' }],
+  });
+  assert.equal(body, [...BADGES, '', 'The notes.', '', install, '', 'The footer.'].join('\n') + '\n');
 });
 
 test('run: missing notes fail the step, after the summary', async () => {

@@ -53,8 +53,39 @@ function badge(workflows, file, link) {
   return `[![${alt}](${workflows}/${file}/badge.svg)](${link})`;
 }
 
+const REGISTRY = 'https://registry.modelcontextprotocol.io';
+
+function shBlock(label, cmd) {
+  return [label, '```sh', cmd, '```'].join('\n');
+}
+
+// One label and one command per way in. PyPI, uvx and the MCP Registry never take a
+// prerelease, so a prerelease never names them. The registry site has no page per server (one
+// search page; /servers/<name> is a 404), so the link is the API entry for this release's version.
+function installSection({ serverUrl, repository, tag, prerelease, pypi = '', image = '', mcpRegistry = '', note = '', files = [] }) {
+  if (!pypi && !image) return '';
+  const version = tag.replace(/^v/, '');
+  const repoUrl = `${serverUrl}/${repository}`;
+  const ways = [];
+  if (pypi && !prerelease) {
+    ways.push(shBlock(`PyPI · [${pypi}](https://pypi.org/project/${pypi}/${version}/)`, `pip install ${pypi}==${version}`));
+    ways.push(shBlock('uvx', `uvx ${pypi}@${version}`));
+  }
+  if (image) ways.push(shBlock(`Docker Hub · [${image}:${tag}](https://hub.docker.com/r/${image})`, `docker pull ${image}:${tag}`));
+  const wheels = files.map((f) => f.name).filter((n) => n.endsWith('.whl')).sort();
+  if (wheels.length) ways.push(shBlock('The wheel on this release', wheels.map((n) => `pip install ${repoUrl}/releases/download/${tag}/${n}`).join('\n')));
+  // a pip install of the tag only means something for a Python package
+  if (pypi) ways.push(shBlock('From the tag', `pip install git+${repoUrl}.git@${tag}`));
+  if (mcpRegistry && !prerelease) {
+    ways.push(`MCP Registry · [${mcpRegistry}](${REGISTRY}/v0.1/servers/${encodeURIComponent(mcpRegistry)}/versions/${encodeURIComponent(version)})`);
+  }
+  const parts = ['## Install', ...ways];
+  if (note.trim()) parts.push(note);
+  return parts.join('\n\n');
+}
+
 // the run's own badge links to this run; the others to their workflow
-function composeBody({ serverUrl, repository, runId, workflowRef, badges = [], notes = '', footer = '' }) {
+function composeBody({ serverUrl, repository, runId, workflowRef, badges = [], notes = '', install = '', footer = '' }) {
   if (!notes.trim()) throw new Error('The release notes are missing or empty: the release-notes artifact must hold release-notes.md');
   const actions = `${serverUrl}/${repository}/actions`;
   const workflows = `${actions}/workflows`;
@@ -65,6 +96,7 @@ function composeBody({ serverUrl, repository, runId, workflowRef, badges = [], n
   const parts = [];
   if (lines.length) parts.push(lines.join('\n'));
   parts.push(notes.trim());
+  if (install.trim()) parts.push(install.trim());
   if (footer.trim()) parts.push(footer.trim());
   return parts.join('\n\n') + '\n';
 }
@@ -104,6 +136,17 @@ async function run({ core, env = process.env }) {
       workflowRef: env.GITHUB_WORKFLOW_REF,
       badges: (env.BADGES || '').split('\n').map((b) => b.trim()).filter(Boolean),
       notes,
+      install: installSection({
+        serverUrl: env.GITHUB_SERVER_URL,
+        repository: env.GITHUB_REPOSITORY,
+        tag,
+        prerelease,
+        pypi: (env.PYPI || '').trim(),
+        image: (env.IMAGE || '').trim(),
+        mcpRegistry: (env.MCP_REGISTRY || '').trim(),
+        note: env.INSTALL_NOTE || '',
+        files,
+      }),
       footer: env.FOOTER || '',
     });
     fs.mkdirSync(env.OUT_DIR, { recursive: true });
@@ -126,4 +169,4 @@ async function run({ core, env = process.env }) {
   if (failure) core.setFailed(failure.message);
 }
 
-module.exports = { collectFiles, releaseFlags, composeBody, summaryMarkdown, run };
+module.exports = { collectFiles, releaseFlags, installSection, composeBody, summaryMarkdown, run };
