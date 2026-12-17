@@ -34,7 +34,7 @@ outputs:
     value: ${{ steps.prepare.outputs.version || steps.gate.outputs.version }}
   result:
     description: published, already-published, dry-run or skipped-prerelease.
-    value: ${{ steps.gate.outputs.result || steps.summary.outputs.result }}
+    value: ${{ steps.gate.outputs.outcome || steps.summary.outputs.outcome }}
 
 runs:
   using: composite

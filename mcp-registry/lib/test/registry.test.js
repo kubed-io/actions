@@ -92,7 +92,7 @@ test('runPublish gate: a prerelease is skipped with its summary', async () => {
   const core = fake.core();
   await registry.runPublish({ core, env: { PHASE: 'gate', TAG: 'v1.2.0-0' } });
   assert.equal(core.outputs.skip, 'true');
-  assert.equal(core.outputs.result, 'skipped-prerelease');
+  assert.equal(core.outputs.outcome, 'skipped-prerelease');
   assert.match(core.summaryText(), /v1.2.0-0/);
 });
 
@@ -154,7 +154,7 @@ test('runPublish summary: the result from the decision and the publish', async (
   for (const [env, result] of cases) {
     const core = fake.core();
     await registry.runPublish({ core, env: { PHASE: 'summary', NAME: 'io.kubed/x', VERSION: '0.4.0', ...env } });
-    assert.equal(core.outputs.result, result, JSON.stringify(env));
+    assert.equal(core.outputs.outcome, result, JSON.stringify(env));
     assert.match(core.summaryText(), /io\.kubed\/x/);
   }
 });

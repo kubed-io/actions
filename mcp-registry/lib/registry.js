@@ -116,7 +116,7 @@ async function runPublish({ core, env = process.env, fetch: fetchFn = globalThis
         const skip = isPrerelease(tag);
         core.setOutput('skip', String(skip));
         if (skip) {
-          core.setOutput('result', 'skipped-prerelease');
+          core.setOutput('outcome', 'skipped-prerelease');
           core.setOutput('version', versionFromTag(tag));
           await core.summary.addRaw(summaryMarkdown({ tag, result: 'skipped-prerelease' })).write();
         }
@@ -145,7 +145,7 @@ async function runPublish({ core, env = process.env, fetch: fetchFn = globalThis
       }
       case 'summary': {
         const result = resultOf({ dryRun, decision: env.DECISION, publish: env.PUBLISH });
-        core.setOutput('result', result);
+        core.setOutput('outcome', result);
         await core.summary.addRaw(summaryMarkdown({ name: env.NAME, version: env.VERSION, result, tag })).write();
         return;
       }

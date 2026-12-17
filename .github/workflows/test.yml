@@ -303,7 +303,7 @@ jobs:
           echo "::error::no MCP Registry (dry run) job in attempt $ATTEMPT"
           exit 1
         fi
-        gh api "repos/$GH_REPO/actions/jobs/$job/logs" > "$RUNNER_TEMP/dry-run.log"
+        gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$job/logs" > "$RUNNER_TEMP/dry-run.log"
         # the hex is masked in the log, so it proves nothing; these forms are not masked
         if grep -qF -- 'PRIVATE KEY-----' "$RUNNER_TEMP/dry-run.log"; then
           echo "::error::the dry run's log holds a PEM header"
