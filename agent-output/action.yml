@@ -1,14 +1,14 @@
-name: Agent Run · Output
+name: Agent Output
 description: |
   A turn's result for the agent-flow gate: how the turn ended and the schema's part of its
-  structured output, POSTed once to AGENT_FLOW_GATE_URL (on the runner) with AGENT_FLOW_N8N_TOKEN
-  (in the job's env, as agent-run sets it). Run it under `if: always()` after agent-run, so a
+  structured output, POSTed once to AGENT_FLOW_GATE_URL with AGENT_FLOW_N8N_TOKEN, both of which
+  the calling job sets in its environment. Run it under `if: always()` after issue-agent, so a
   failed turn reports too. It never fails the job: a missing URL or token, a refusal or no answer
   in 10 seconds is a warning.
 
 inputs:
   agent:
-    description: The agent's name, as agent-run's `agent`.
+    description: The agent's name, as the process knows it.
     required: true
   number:
     description: The issue or PR the turn was about; empty or 0 for none.
@@ -16,12 +16,11 @@ inputs:
     default: ""
   address:
     description: |
-      agent-run's `address`. Empty: `<repository name>/<agent>[-<number>]`, in lower case, as
-      agent-run works it out.
+      The agent's address. Empty: `<repository name>/<agent>[-<number>]`, in lower case.
     required: false
     default: ""
   context:
-    description: The conversation the turn resumed, as agent-run's `context`.
+    description: The conversation the turn resumed.
     required: false
     default: ""
   turn:
@@ -29,24 +28,24 @@ inputs:
     required: false
     default: ""
   conclusion:
-    description: agent-run's `conclusion`; empty when the turn never ran.
+    description: issue-agent's `conclusion`; empty when the turn never ran.
     required: false
     default: ""
   outcome:
     description: |
-      The agent-run step's `outcome`: `success` with a `success` conclusion is a success,
+      The issue-agent step's `outcome`: `success` with a `success` conclusion is a success,
       `cancelled` is cancelled, anything else a failure.
     required: true
   session_id:
-    description: agent-run's `session_id`.
+    description: issue-agent's `session_id`.
     required: false
     default: ""
   comment_id:
-    description: agent-run's `comment_id`.
+    description: issue-agent's `comment_id`.
     required: false
     default: ""
   structured_file:
-    description: agent-run's `structured_file`, read for its `output` field.
+    description: issue-agent's `structured_file`, read for its `output` field.
     required: false
     default: ""
 
@@ -75,4 +74,4 @@ runs:
       STRUCTURED_FILE: ${{ inputs.structured_file }}
     with:
       script: |
-        await require(`${process.env.GITHUB_ACTION_PATH}/../lib/output.js`).run({ context, core });
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/output.js`).run({ context, core });

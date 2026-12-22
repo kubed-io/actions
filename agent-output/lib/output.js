@@ -6,11 +6,13 @@
 // Nothing here fails the job; a turn that ran is not undone by a gate that did not answer.
 
 const fs = require('fs');
-const { addressOf } = require('./resolve');
 
 const TIMEOUT = 10000;
 // the gate refuses a larger body, so the output is dropped and its size said instead
 const LIMIT = 256 * 1024;
+
+// GitHub's names are case-insensitive: one agent has one address however it was typed
+const addressOf = (repository, name) => `${repository.split('/').pop().toLowerCase()}/${name}`;
 
 const whole = (value) => (/^[1-9][0-9]*$/.test(String(value ?? '').trim()) ? Number(value) : null);
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -10,7 +10,7 @@ const fake = require('../../../issue-agent/lib/test/fake');
 const TOKEN = 'channel-token-1234';
 
 function structured(value) {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-run-output-')), 'structured.json');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-output-')), 'structured.json');
   fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
   return file;
 }
@@ -114,9 +114,10 @@ test('number 0 or empty: null; comment_id none: null; session_id none: empty', (
   assert.equal(body({ sessionId: undefined }).session_id, '');
 });
 
-test('the address when the input is empty, lower case', () => {
+test('the address when the input is empty: <repository name>/<agent>[-<number>], lower case', () => {
   assert.equal(body({ repo: 'kubed-io/Quick-MCP' }).address, 'quick-mcp/spec-235');
   assert.equal(body({ repo: 'kubed-io/Quick-MCP', number: '0' }).address, 'quick-mcp/spec');
+  assert.equal(body({ repo: 'kubed-io/Quick-MCP', number: '' }).address, 'quick-mcp/spec');
   assert.equal(body({ address: 'given/one' }).address, 'given/one');
 });
 
