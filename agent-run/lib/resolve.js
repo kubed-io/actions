@@ -64,7 +64,8 @@ function resolve({ roles, repository, agent, output, number, context }) {
     // from an issue event has; 0 is truthy to its `||` and no thread to its scripts
     issue_agent_number: n || '0',
     session_key: context || (n ? name : ''),
-    address: `${repository.split('/').pop()}/${name}`,
+    // GitHub's names are case-insensitive: one agent has one address however it was typed
+    address: `${repository.split('/').pop().toLowerCase()}/${name}`,
   };
 }
 

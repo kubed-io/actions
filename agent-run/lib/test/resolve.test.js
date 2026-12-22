@@ -135,6 +135,11 @@ test('issue-agent gets 0 for no number, never empty: empty falls back to the eve
   assert.equal((await run({ NUMBER: '5' })).core.outputs.issue_agent_number, '5');
 });
 
+test('the address is lower case, whatever case the repository is written in', async () => {
+  const { core } = await run({ GITHUB_REPOSITORY: 'Kubed-IO/GitHub', NUMBER: '5' });
+  assert.equal(core.outputs.address, 'github/review-5');
+});
+
 test('context is the session, with or without a number', async () => {
   assert.equal((await run({ NUMBER: '5', CONTEXT: 'family-9' })).core.outputs.session_key, 'family-9');
   assert.equal((await run({ CONTEXT: 'family-9' })).core.outputs.session_key, 'family-9');

@@ -74,8 +74,8 @@ outputs:
     value: ${{ steps.agent.outputs.comment_id }}
   address:
     description: |
-      The agent's address: `<repository name>/<agent>`, or `<repository name>/<agent>-<number>`
-      with a number.
+      The agent's address, in lower case: `<repository name>/<agent>`, or
+      `<repository name>/<agent>-<number>` with a number.
     value: ${{ steps.resolve.outputs.address }}
 
 runs:

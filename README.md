@@ -39,7 +39,7 @@ One agent's turn in a repository's own `agent.yml`: n8n sends a `repository_disp
 `agent` with the agent's name and a prompt, and the job runs it. `agent` names an agent role
 (see [The agent workflows](#the-agent-workflows)), and `output` picks the schema of the answer: a
 role's name, or inline JSON. With a `number` the answer is a comment on that issue or PR, and
-the agent's address is `<repository name>/<agent>-<number>`.
+the agent's address is `<repository name>/<agent>-<number>`, in lower case.
 
 ```yaml
 name: Agent
