@@ -190,7 +190,8 @@ runs:
     uses: kubed-io/actions/issue-agent@main
     with:
       github_token: ${{ steps.app.outputs.token }}
-      number: ${{ steps.resolve.outputs.number }}
+      # 0, not empty, for no number: empty would fall back to a calling event's issue or PR
+      number: ${{ steps.resolve.outputs.issue_agent_number }}
       comment_id: ${{ steps.comment.outputs.comment_id }}
       settings: ${{ steps.resolve.outputs.settings }}
       schema: ${{ steps.resolve.outputs.schema }}

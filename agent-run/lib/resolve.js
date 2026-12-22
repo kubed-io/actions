@@ -60,6 +60,9 @@ function resolve({ roles, repository, agent, output, number, context }) {
     settings,
     schema,
     number: n,
+    // issue-agent reads an empty number as the event's issue or PR, which a workflow_call
+    // from an issue event has; 0 is truthy to its `||` and no thread to its scripts
+    issue_agent_number: n || '0',
     session_key: context || (n ? name : ''),
     address: `${repository.split('/').pop()}/${name}`,
   };

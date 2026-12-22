@@ -86,6 +86,9 @@ An action cannot hold what is the job's, so the job must:
 - gate the sender by id in its `if`, and set its `concurrency` and `timeout-minutes`;
 - pass secrets as inputs: an action cannot read `secrets`.
 
+A job that runs such a workflow through `workflow_call` grants `id-token: write` and the read
+permissions too: a called workflow can only narrow the caller's permissions.
+
 A repository with a setup of its own checks out first, runs it, and passes `checkout: false`.
 
 ## Workflows

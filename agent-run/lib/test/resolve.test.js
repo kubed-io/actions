@@ -88,7 +88,7 @@ test('a missing role is refused, naming its settings file', async () => {
 test('a name with a slash or .. is refused before any file is read', async () => {
   for (const agent of ['review/../spec', '../review', 'kubed/review', '..', 'review/']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent/, agent);
+    assert.match(core.failures.join(), /agent must be a role's name/, agent);
     assert.equal(core.outputs.settings, undefined, agent);
   }
 });
@@ -96,14 +96,14 @@ test('a name with a slash or .. is refused before any file is read', async () =>
 test('a name ending in - and digits is refused: an address must read one way', async () => {
   for (const agent of ['review-12', 'spec-0']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent/, agent);
+    assert.match(core.failures.join(), /agent must be a role's name/, agent);
   }
 });
 
 test('a name that is not lowercase letters, digits and dashes is refused', async () => {
   for (const agent of ['', 'Review', '1review', '-review', 'review_x', 'review x', 'review\n']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent/, JSON.stringify(agent));
+    assert.match(core.failures.join(), /agent must be a role's name/, JSON.stringify(agent));
   }
 });
 
@@ -127,6 +127,12 @@ test('the address with a number is <repository name>/<agent>-<number>, one sessi
   assert.equal(core.outputs.address, 'github/review-5');
   assert.equal(core.outputs.number, '5');
   assert.equal(core.outputs.session_key, 'review-5');
+});
+
+test('issue-agent gets 0 for no number, never empty: empty falls back to the event\'s thread', async () => {
+  assert.equal((await run({})).core.outputs.issue_agent_number, '0');
+  assert.equal((await run({ NUMBER: '0' })).core.outputs.issue_agent_number, '0');
+  assert.equal((await run({ NUMBER: '5' })).core.outputs.issue_agent_number, '5');
 });
 
 test('context is the session, with or without a number', async () => {
