@@ -11,8 +11,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [kubectl](kubectl/) | Runs a kubectl command, its stdout and stderr in files of their own for the steps after it |
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
-| [agent-run](agent-run/) | One agent's turn on the claude runner, by the agent's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the agent's settings and the schema the caller chose, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
-| [agent-run/output](agent-run/) | A turn's result for the agent-flow gate, a failed turn's too: how it ended and the schema's part of its structured output, POSTed once to the gate; the gate's answer never fails the job |
+| [agent-output](agent-output/) | A turn's result for the agent-flow gate, a failed turn's too: how it ended and the schema's part of its structured output, POSTed once to the gate the job's environment names; the gate's answer never fails the job |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -34,59 +33,61 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [release](release/) | Creates a repo's GitHub Release from the run's `release-assets-*` artifacts and `release-notes`: the house body with its Install section, prerelease from the tag, the summary on every run; `dry_run` skips only the release |
 | [renovate](renovate/) | Runs Renovate with the shared kubed-io config: kustomize, Helm generator and manifest image versions on the repo's Dependency Dashboard |
 
-### agent-run
+### An agent's turn
 
-One agent's turn in a repository's own `agent.yml`: n8n sends a `repository_dispatch` of type
-`agent` with the agent's name and a prompt, and the job runs it. `agent` names a settings file
-in the runner's agent collection (see [The agent workflows](#the-agent-workflows)), and `output`
-picks the schema of the answer on its own: empty for none, a schema's name, or inline JSON. With
-a `number` the answer is a comment on that issue or PR, and the agent's address is
-`<repository name>/<agent>-<number>`, in lower case.
+One job runs one turn. Its workflow's inputs give the agent's name, its `settings` and `schema`
+(each a path or inline JSON), the `prompt` and the `number`; the repository holds the App's key
+for [app-token](app-token/) and the channel's token as the secret `AGENT_FLOW_N8N_TOKEN`.
 
 ```yaml
-name: Agent
-
-on:
-  repository_dispatch:
-    types:
-    - agent
-
-permissions: {}
-
 jobs:
   agent:
-    # n8n's dispatches: the sender is the kubed-io App's bot
-    if: github.event.action == 'agent' && github.event.sender.id == 235398881
     runs-on: claude
-    environment: claude
-    timeout-minutes: 120
     permissions:
       contents: read
       issues: read
       pull-requests: read
       id-token: write
-    # one line per agent: a task for a busy agent waits its turn
-    concurrency:
-      group: agent-${{ github.event.client_payload.concurrency }}
-      queue: max
+    env:
+      AGENT_FLOW_GATE_URL: ${{ vars.AGENT_FLOW_GATE_URL }}
+      AGENT_FLOW_N8N_TOKEN: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
     steps:
-    - uses: kubed-io/actions/agent-run@main
-      id: run
+    - uses: actions/checkout@v7
+    - id: app
+      uses: kubed-io/actions/app-token@main
       with:
-        agent: ${{ github.event.client_payload.agent }}
-        prompt: ${{ github.event.client_payload.prompt }}
-        number: ${{ github.event.client_payload.number }}
-        n8n_token: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
         project: ${{ vars.GCP_PROJECT }}
         workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-    - uses: kubed-io/actions/agent-run/output@main
+    - id: comment
+      uses: kubed-io/actions/comment/start@main
+      with:
+        github_token: ${{ steps.app.outputs.token }}
+        number: ${{ inputs.number }}
+    - id: run
+      uses: kubed-io/actions/issue-agent@main
+      with:
+        github_token: ${{ steps.app.outputs.token }}
+        number: ${{ inputs.number }}
+        comment_id: ${{ steps.comment.outputs.comment_id }}
+        settings: ${{ inputs.settings }}
+        schema: ${{ inputs.schema }}
+        prompt: ${{ inputs.prompt }}
+    # a turn can outlast the first token's hour
+    - id: fresh
+      uses: kubed-io/actions/app-token@main
+      with:
+        project: ${{ vars.GCP_PROJECT }}
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+    - uses: kubed-io/actions/comment/end@main
+      with:
+        github_token: ${{ steps.fresh.outputs.token }}
+        number: ${{ inputs.number }}
+        comment_id: ${{ steps.run.outputs.comment_id }}
+    - uses: kubed-io/actions/agent-output@main
       if: always()
       with:
-        agent: ${{ github.event.client_payload.agent }}
-        number: ${{ github.event.client_payload.number }}
-        address: ${{ steps.run.outputs.address }}
-        context: ${{ github.event.client_payload.context }}
-        turn: ${{ github.event.client_payload.turn }}
+        agent: ${{ inputs.agent }}
+        number: ${{ inputs.number }}
         conclusion: ${{ steps.run.outputs.conclusion }}
         outcome: ${{ steps.run.outcome }}
         session_id: ${{ steps.run.outputs.session_id }}
@@ -94,23 +95,7 @@ jobs:
         structured_file: ${{ steps.run.outputs.structured_file }}
 ```
 
-`agent-run/output` tells the agent-flow gate how the turn ended, under `if: always()` so a failed
-turn reports too. It sends once, to the runner's `AGENT_FLOW_GATE_URL` with the channel's token,
-and only warns when either is missing or the gate does not answer. `turn` is the id the
-dispatch carried, sent back so the process knows which run an answer came from.
-
-An action cannot hold what is the job's, so the job must:
-
-- run on `claude`, whose runner group lists the workflow file;
-- grant `id-token: write`, for the App's token and the channel's token through Workload
-  Identity;
-- gate the sender by id in its `if`, and set its `concurrency` and `timeout-minutes`;
-- pass secrets as inputs: an action cannot read `secrets`.
-
-A job that runs such a workflow through `workflow_call` grants `id-token: write` and the read
-permissions too: a called workflow can only narrow the caller's permissions.
-
-A repository with a setup of its own checks out first, runs it, and passes `checkout: false`.
+The order is the caller's: each step is a tool that does one task, and the job holds the flow.
 
 ## Workflows
 
