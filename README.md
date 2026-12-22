@@ -11,7 +11,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [kubectl](kubectl/) | Runs a kubectl command, its stdout and stderr in files of their own for the steps after it |
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
-| [agent-output](agent-output/) | A turn's result for the agent-flow gate, a failed turn's too: how it ended and the schema's part of its structured output, POSTed once to the gate the job's environment names; the gate's answer never fails the job |
+| [agent-output](agent-output/) | A turn's result, a failed turn's too: how it ended and the schema's part of its structured output, written as one JSON object to the hand-off file the runner names in `RUNNER_HANDOFF`; the action reaches no network and never fails the job |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -37,7 +37,8 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 
 One job runs one turn. Its workflow's inputs give the agent's name, its `settings` and `schema`
 (each a path or inline JSON), the `prompt` and the `number`; the repository holds the App's key
-for [app-token](app-token/) and the channel's token as the secret `AGENT_FLOW_N8N_TOKEN`.
+for [app-token](app-token/). The runner hands off what [agent-output](agent-output/) leaves in its
+hand-off file; a job that turns on issue-agent's `live_messages` also sets the channel's token.
 
 ```yaml
 jobs:
@@ -48,9 +49,6 @@ jobs:
       issues: read
       pull-requests: read
       id-token: write
-    env:
-      AGENT_FLOW_GATE_URL: ${{ vars.AGENT_FLOW_GATE_URL }}
-      AGENT_FLOW_N8N_TOKEN: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
     steps:
     - uses: actions/checkout@v7
     - id: app
