@@ -32,13 +32,15 @@ inputs:
     default: ""
   settings:
     description: >
-      Claude Code settings for the turn, inline JSON or a path: a role's settings on the claude
-      runner, such as the plugin to turn on and the agent to run (`agent`). With
-      live_messages they are merged with the channel's hooks into one --settings file.
+      Claude Code settings for the turn, such as the plugin to turn on and the agent to run
+      (`agent`): inline JSON or a path, the caller's choice. With live_messages they are merged
+      with the channel's hooks into one --settings file.
     required: false
     default: ""
   schema:
-    description: The role's output schema, inline JSON or a path. It becomes the `output` field beside the action's own.
+    description: >
+      The output schema for the turn, inline JSON or a path, the caller's choice; empty for none.
+      It becomes the `output` field beside the action's own.
     required: false
     default: ""
   append_system_prompt:
@@ -167,7 +169,8 @@ outputs:
     description: The whole structured output (reply, notes, and the rest), as JSON.
     value: ${{ steps.read.outputs.structured }}
   output:
-    description: The structured output's `output` field, the schema's part, as JSON; empty when none.
+    description: >
+      The structured output's `output` field as JSON, the part `schema` asked for; empty when none.
     value: ${{ steps.read.outputs.output }}
   structured_file:
     description: The file the whole structured output was written to, empty when none.
