@@ -11,6 +11,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [kubectl](kubectl/) | Runs a kubectl command, its stdout and stderr in files of their own for the steps after it |
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
+| [agent-run](agent-run/) | One agent role's turn on the claude runner, by the role's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the role's settings and schema, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -31,6 +32,64 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [mcp-registry/version](mcp-registry/) | Writes a release's version into `server.json`, packages and OCI tag included, for version-bump to commit |
 | [release](release/) | Creates a repo's GitHub Release from the run's `release-assets-*` artifacts and `release-notes`: the house body with its Install section, prerelease from the tag, the summary on every run; `dry_run` skips only the release |
 | [renovate](renovate/) | Runs Renovate with the shared kubed-io config: kustomize, Helm generator and manifest image versions on the repo's Dependency Dashboard |
+
+### agent-run
+
+One agent's turn in a repository's own `agent.yml`: n8n sends a `repository_dispatch` of type
+`agent` with the agent's name and a prompt, and the job runs it. `agent` names an agent role
+(see [The agent workflows](#the-agent-workflows)), and `output` picks the schema of the answer: a
+role's name, or inline JSON. With a `number` the answer is a comment on that issue or PR, and
+the agent's address is `<repository name>/<agent>-<number>`, in lower case.
+
+```yaml
+name: Agent
+
+on:
+  repository_dispatch:
+    types:
+    - agent
+
+permissions: {}
+
+jobs:
+  agent:
+    # n8n's dispatches: the sender is the kubed-io App's bot
+    if: github.event.action == 'agent' && github.event.sender.id == 235398881
+    runs-on: claude
+    environment: claude
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    # one line per agent: a task for a busy agent waits its turn
+    concurrency:
+      group: agent-${{ github.event.client_payload.concurrency }}
+      queue: max
+    steps:
+    - uses: kubed-io/actions/agent-run@main
+      with:
+        agent: ${{ github.event.client_payload.agent }}
+        prompt: ${{ github.event.client_payload.prompt }}
+        number: ${{ github.event.client_payload.number }}
+        n8n_token: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
+        project: ${{ vars.GCP_PROJECT }}
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+```
+
+An action cannot hold what is the job's, so the job must:
+
+- run on `claude`, whose runner group lists the workflow file;
+- grant `id-token: write`, for the App's token and the channel's token through Workload
+  Identity;
+- gate the sender by id in its `if`, and set its `concurrency` and `timeout-minutes`;
+- pass secrets as inputs: an action cannot read `secrets`.
+
+A job that runs such a workflow through `workflow_call` grants `id-token: write` and the read
+permissions too: a called workflow can only narrow the caller's permissions.
+
+A repository with a setup of its own checks out first, runs it, and passes `checkout: false`.
 
 ## Workflows
 
