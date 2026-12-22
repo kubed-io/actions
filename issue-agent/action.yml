@@ -167,7 +167,7 @@ outputs:
     description: The whole structured output (reply, notes, and the rest), as JSON.
     value: ${{ steps.read.outputs.structured }}
   output:
-    description: The role's part of the structured output, as JSON.
+    description: The structured output's `output` field, the schema's part, as JSON; empty when none.
     value: ${{ steps.read.outputs.output }}
   structured_file:
     description: The file the whole structured output was written to, empty when none.

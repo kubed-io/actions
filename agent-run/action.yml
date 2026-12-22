@@ -9,7 +9,7 @@ inputs:
   agent:
     description: |
       The agent's name: its settings are `<name>/settings.json` in the runner's agent collection,
-      CLAUDE_ROLES. `review`, `spec-draft`. Never a path.
+      CLAUDE_ROLES, such as `review` or `spec-draft`. A name, never a path.
     required: true
   prompt:
     description: The turn's words, always the turn, quoted above the answer.
