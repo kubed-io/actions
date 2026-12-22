@@ -128,16 +128,17 @@ jobs:
 
 ### The agent workflows
 
-**Agents and settings.** An agent's definition is one of the kubed-runner plugin's agent files
-in kubed-io/talent-show (`plugins/kubed-runner/agents/`): who it is and how it works. The agent
-collection is the folder beside them, `plugins/kubed-runner/roles/` (`spec`, `spec-draft`,
-`plan`, `code`, `review`, `debug`, `renovate`). Each of its folders holds a `settings.json`,
-which picks an agent definition and the tools a job runs it with (`permissions.allow` and
-`deny`), and may hold a `schema.json`, an output schema. The schema is a separate choice: two
-settings can share an agent definition, and a turn can answer to any schema, or none. The claude
-runner sets `CLAUDE_ROLES` to that folder in its talent-show marketplace clone, and a job passes
-`${{ env.CLAUDE_ROLES }}/<agent>/settings.json` and a `<name>/schema.json` to issue-agent, which
-only takes paths.
+**Agents and settings.** These are the old workflows, to go when their callers go: they still
+find settings by a folder layout, which no action assumes. An agent's definition is one of the
+kubed-runner plugin's agent files in kubed-io/talent-show (`plugins/kubed-runner/agents/`): who
+it is and how it works. The agent collection is the folder beside them,
+`plugins/kubed-runner/roles/` (`spec`, `spec-draft`, `plan`, `code`, `review`, `debug`,
+`renovate`). Each of its folders holds a `settings.json`, which picks an agent definition and
+the tools a job runs it with (`permissions.allow` and `deny`), and may hold a `schema.json`, an
+output schema. The schema is a separate choice: two settings can share an agent definition, and
+a turn can answer to any schema, or none. The claude runner sets `CLAUDE_ROLES` to that folder
+in its talent-show marketplace clone, and each of these workflows hands issue-agent its agent's
+`settings.json` and `schema.json` from there, by path.
 
 Their jobs on the `claude` runner run for a `repository_dispatch` only, which always runs the
 caller on the default branch: the runner group lists these files, so no branch's caller reaches
@@ -181,9 +182,10 @@ n8n dispatches the first error on a head again (`reason: review-error`, `run_id`
 from that retry goes to the parent on a sub-issue PR, or to Dr K on the PR.
 
 agent-renovate.yml takes no inputs. Its dispatch is `{pull_request, reason, comment_id}`,
-`reason` being `opened`, `comment` (with the comment's id) or `updated`. Its settings and schema
-are kubed-runner's `roles/renovate/` in talent-show, whose settings deny deploying, committing
-and merging, and give the automatic compact the agent's keep-list.
+`reason` being `opened`, `comment` (with the comment's id) or `updated`. Like the other old
+workflows', its settings and schema are kubed-runner's `roles/renovate/` in talent-show, whose
+settings deny deploying, committing and merging, and give the automatic compact the agent's
+keep-list.
 
 ### kubectl.yml inputs
 
