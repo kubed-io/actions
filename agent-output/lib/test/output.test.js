@@ -1,37 +1,22 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const http = require('http');
 const os = require('os');
 const path = require('path');
 const output = require('../output');
 const fake = require('../../../issue-agent/lib/test/fake');
 
-const TOKEN = 'channel-token-1234';
+function scratch() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'agent-output-'));
+}
 
 function structured(value) {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-output-')), 'structured.json');
+  const file = path.join(scratch(), 'structured.json');
   fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
   return file;
 }
 
-// the gate as a local server: `answer` decides each request's fate, every request is kept
-async function gate(answer = (req, res) => res.writeHead(200).end('{}')) {
-  const requests = [];
-  const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', () => {
-      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
-      answer(req, res);
-    });
-  });
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  const url = `http://127.0.0.1:${server.address().port}/gate`;
-  return { url, requests, close: () => { server.closeAllConnections(); return new Promise((ok) => server.close(ok)); } };
-}
-
-// a core that also keeps what it logs, so a leaked token would show
+// a core that also keeps what it logs
 function core() {
   const c = fake.core();
   c.logs = [];
@@ -49,33 +34,43 @@ const INPUTS = {
   SESSION_ID: 'sess-1',
   COMMENT_ID: '4242',
   STRUCTURED_FILE: '',
-  GITHUB_RUN_ATTEMPT: '2',
 };
 
-// a URL or token given as undefined is one the runner does not have
-async function send(opts) {
-  const { env = {}, url, token, timeout } = { token: TOKEN, ...opts };
+// the hand-off file as the runner makes it: empty, in a folder of its own
+function handoff(content = '') {
+  const file = path.join(scratch(), 'handoff.json');
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+async function write(env = {}, file = handoff()) {
   const c = core();
   const all = { ...INPUTS, ...env };
-  if (url !== undefined) all.AGENT_FLOW_GATE_URL = url;
-  if (token !== undefined) all.AGENT_FLOW_N8N_TOKEN = token;
-  await output.run({ core: c, context: fake.context({ repo: { owner: 'kubed-io', repo: 'Quick-MCP' }, runId: 900 }), env: all, timeout });
-  return c;
+  if (file !== undefined) all.RUNNER_HANDOFF = file;
+  await output.run({ core: c, context: fake.context({ repo: { owner: 'kubed-io', repo: 'Quick-MCP' }, runId: 900 }), env: all });
+  return { c, file, written: file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined };
 }
 
 const BASE = {
-  repo: 'kubed-io/quick-mcp', runId: 900, runAttempt: 2, agent: 'spec', number: '235', address: '',
+  repo: 'kubed-io/quick-mcp', agent: 'spec', number: '235', address: '',
   context: 'spec-235', conclusion: 'success', outcome: 'success', sessionId: 'sess-1', commentId: '4242', file: '',
 };
 const body = (over) => output.bodyOf({ ...BASE, ...over });
 
-test('the body from a structured file', () => {
-  const file = structured({ reply: 'Done.', notes: 'n', output: { spec_path: 'docs/spec.md', ready: true } });
-  assert.deepEqual(body({ file, address: 'quick-mcp/spec-235' }), {
-    type: 'output', repo: 'kubed-io/quick-mcp', run_id: 900, run_attempt: 2, agent: 'spec', number: 235,
-    address: 'quick-mcp/spec-235', context: 'spec-235', turn: '', conclusion: 'success', session_id: 'sess-1',
-    comment_id: 4242, output: { spec_path: 'docs/spec.md', ready: true },
+test('the file holds one object: the turn and the output of the structured file', async () => {
+  const file = structured({ reply: 'Done.', output: { spec_path: 'docs/spec.md', ready: true } });
+  const { written, c } = await write({ STRUCTURED_FILE: file, TURN: '5f0c-abc' });
+  assert.deepEqual(JSON.parse(written), {
+    agent: 'spec', number: 235, address: 'quick-mcp/spec-235', context: 'spec-235', turn: '5f0c-abc',
+    conclusion: 'success', session_id: 'sess-1', comment_id: 4242, output: { spec_path: 'docs/spec.md', ready: true },
   });
+  assert.deepEqual(c.failures, []);
+});
+
+test('the file is replaced, not appended to', async () => {
+  const { written } = await write({}, handoff('{"stale": true}\n'));
+  assert.equal(JSON.parse(written).agent, 'spec');
+  assert.equal(JSON.parse(written).stale, undefined);
 });
 
 test('the turn goes back as given, and as an empty string without one', () => {
@@ -84,11 +79,14 @@ test('the turn goes back as given, and as an empty string without one', () => {
   assert.equal(body({ turn: undefined }).turn, '');
 });
 
-test('no file, an unreadable one, or one without an object output: output null', () => {
+test('no file, an unreadable one, or one without an object output: output null', async () => {
   for (const file of ['', '/nonexistent/structured.json', structured('not json'), structured({ reply: 'r' }),
     structured({ output: 'text' }), structured({ output: [1] }), structured([{ output: {} }])]) {
     assert.equal(body({ file }).output, null, file);
   }
+  const { written, c } = await write({ STRUCTURED_FILE: '/nonexistent/structured.json' });
+  assert.equal(JSON.parse(written).output, null);
+  assert.deepEqual(c.failures, []);
 });
 
 test('a failed turn: conclusion failure, output null', () => {
@@ -123,17 +121,12 @@ test('the address when the input is empty: <repository name>/<agent>[-<number>],
 
 test('over 256 KiB: output null and oversize, with a warning', async () => {
   const file = structured({ output: { doc: 'x'.repeat(300 * 1024) } });
-  const g = await gate();
-  try {
-    const c = await send({ url: g.url, env: { STRUCTURED_FILE: file } });
-    const sent = JSON.parse(g.requests[0].body);
-    assert.equal(sent.output, null);
-    assert.ok(sent.oversize > 262144);
-    assert.match(c.notices.join('\n'), /256 KiB/);
-    assert.equal(c.outputs.sent, 'output');
-  } finally {
-    await g.close();
-  }
+  const { written, c } = await write({ STRUCTURED_FILE: file });
+  const object = JSON.parse(written);
+  assert.equal(object.output, null);
+  assert.ok(object.oversize > 262144);
+  assert.match(c.notices.join('\n'), /256 KiB/);
+  assert.ok(Buffer.byteLength(written) < 262144);
 });
 
 test('just under the limit goes whole', () => {
@@ -141,94 +134,30 @@ test('just under the limit goes whole', () => {
   assert.equal(output.sized(b, fake.core()).oversize, undefined);
 });
 
-test('no URL or no token: a warning, nothing sent', async () => {
-  const g = await gate();
-  try {
-    for (const [url, token] of [[undefined, TOKEN], ['', TOKEN], [g.url, undefined], [g.url, '']]) {
-      const c = await send({ url, token });
-      assert.equal(c.notices.length, 1, `${url} ${token}`);
-      assert.match(c.notices[0], /AGENT_FLOW_GATE_URL or AGENT_FLOW_N8N_TOKEN/);
-      assert.deepEqual(c.failures, []);
-      assert.equal(c.outputs.sent ?? '', '');
+test('no RUNNER_HANDOFF, or an empty one: nothing written, one line saying so', async () => {
+  for (const file of [undefined, '', '  ']) {
+    const c = core();
+    const cwd = scratch();
+    const before = process.cwd();
+    process.chdir(cwd);
+    try {
+      await output.run({ core: c, context: fake.context({ repo: { owner: 'kubed-io', repo: 'quick-mcp' } }), env: { ...INPUTS, RUNNER_HANDOFF: file } });
+    } finally {
+      process.chdir(before);
     }
-    assert.equal(g.requests.length, 0);
-  } finally {
-    await g.close();
-  }
-});
-
-test('the body goes to the gate as JSON, the token in x-agent-flow-token and nowhere else', async () => {
-  const g = await gate();
-  try {
-    const c = await send({ url: g.url, env: { STRUCTURED_FILE: structured({ output: { a: 1 } }) } });
-    assert.equal(g.requests.length, 1);
-    const [r] = g.requests;
-    assert.equal(r.method, 'POST');
-    assert.equal(r.url, '/gate');
-    assert.equal(r.headers['content-type'], 'application/json');
-    assert.equal(r.headers['x-agent-flow-token'], TOKEN);
-    const others = Object.entries(r.headers).filter(([k]) => k !== 'x-agent-flow-token');
-    assert.ok(!JSON.stringify(others).includes(TOKEN));
-    assert.ok(!r.body.includes(TOKEN));
-    assert.ok(![...c.notices, ...c.logs].join('\n').includes(TOKEN));
-    assert.deepEqual(JSON.parse(r.body), {
-      type: 'output', repo: 'kubed-io/Quick-MCP', run_id: 900, run_attempt: 2, agent: 'spec', number: 235,
-      address: 'quick-mcp/spec-235', context: 'spec-235', turn: '', conclusion: 'success', session_id: 'sess-1',
-      comment_id: 4242, output: { a: 1 },
-    });
-    assert.equal(c.outputs.sent, 'output');
-  } finally {
-    await g.close();
-  }
-});
-
-test('a 500: a warning, one try, never failed, nothing sent', async () => {
-  const g = await gate((req, res) => res.writeHead(500).end());
-  try {
-    const c = await send({ url: g.url });
-    assert.equal(g.requests.length, 1);
-    assert.match(c.notices.join('\n'), /500/);
+    assert.deepEqual(fs.readdirSync(cwd), [], String(file));
+    assert.equal(c.logs.length + c.notices.length, 1);
+    assert.match([...c.logs, ...c.notices][0], /RUNNER_HANDOFF/);
     assert.deepEqual(c.failures, []);
-    assert.equal(c.outputs.sent ?? '', '');
-  } finally {
-    await g.close();
   }
 });
 
-test('no answer in time: a warning, one try, never failed', async () => {
-  const g = await gate(() => {});
-  try {
-    const c = await send({ url: g.url, timeout: 200 });
-    assert.equal(g.requests.length, 1);
-    assert.match(c.notices.join('\n'), /not sent/);
-    assert.deepEqual(c.failures, []);
-    assert.equal(c.outputs.sent ?? '', '');
-  } finally {
-    await g.close();
-  }
-  assert.equal(output.TIMEOUT, 10000);
-});
-
-test('nothing listening: a warning, never failed', async () => {
-  const g = await gate();
-  await g.close();
-  const c = await send({ url: g.url });
-  assert.match(c.notices.join('\n'), /not sent/);
-  assert.deepEqual(c.failures, []);
-});
-
-test('a redirect is refused: the other host gets nothing, a warning, never failed', async () => {
-  const other = await gate();
-  const g = await gate((req, res) => res.writeHead(302, { location: other.url }).end());
-  try {
-    const c = await send({ url: g.url });
-    assert.equal(g.requests.length, 1);
-    assert.equal(other.requests.length, 0);
-    assert.match(c.notices.join('\n'), /not sent/);
-    assert.deepEqual(c.failures, []);
-    assert.equal(c.outputs.sent ?? '', '');
-  } finally {
-    await g.close();
-    await other.close();
-  }
+test('never throws: an unwritable file, a broken context, an empty env', async () => {
+  const c1 = (await write({}, path.join(scratch(), 'no', 'such', 'dir', 'handoff.json'))).c;
+  assert.deepEqual(c1.failures, []);
+  assert.equal(c1.notices.length, 1);
+  const c2 = core();
+  await assert.doesNotReject(output.run({ core: c2, context: {}, env: { ...INPUTS, RUNNER_HANDOFF: handoff() } }));
+  assert.deepEqual(c2.failures, []);
+  await assert.doesNotReject(output.run({ core: core(), context: fake.context(), env: {} }));
 });

@@ -1,10 +1,11 @@
 name: Agent Output
 description: |
-  A turn's result for the agent-flow gate: how the turn ended and the schema's part of its
-  structured output, POSTed once to AGENT_FLOW_GATE_URL with AGENT_FLOW_N8N_TOKEN, both of which
-  the calling job sets in its environment. Run it under `if: always()` after issue-agent, so a
-  failed turn reports too. It never fails the job: a missing URL or token, a refusal or no answer
-  in 10 seconds is a warning.
+  A turn's result, left for the runner to hand off: one JSON object in the file the runner names
+  in RUNNER_HANDOFF, with the agent, the issue or PR, the address, the conversation, the turn,
+  how the turn ended, its session and comment, and the schema's part of its structured output.
+  The runner hands the file off after the job; this action reaches no network. Run it under
+  `if: always()` after issue-agent, so a failed turn reports too. Without RUNNER_HANDOFF it
+  writes nothing, and it never fails the job.
 
 inputs:
   agent:
@@ -49,17 +50,11 @@ inputs:
     required: false
     default: ""
 
-outputs:
-  sent:
-    description: "`output` when the gate took it; empty otherwise."
-    value: ${{ steps.send.outputs.sent }}
-
 runs:
   using: composite
   steps:
 
-  - name: Send the Output
-    id: send
+  - name: Write the Output
     uses: actions/github-script@v9
     env:
       AGENT: ${{ inputs.agent }}
