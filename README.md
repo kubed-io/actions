@@ -85,6 +85,7 @@ jobs:
         agent: ${{ github.event.client_payload.agent }}
         number: ${{ github.event.client_payload.number }}
         address: ${{ steps.run.outputs.address }}
+        context: ${{ github.event.client_payload.context }}
         conclusion: ${{ steps.run.outputs.conclusion }}
         outcome: ${{ steps.run.outcome }}
         session_id: ${{ steps.run.outputs.session_id }}

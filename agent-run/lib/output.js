@@ -83,6 +83,8 @@ async function run({ core, context, fetch = globalThis.fetch, env = process.env,
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-agent-flow-token': env.AGENT_FLOW_N8N_TOKEN },
         body: JSON.stringify(body),
+        // a followed redirect would carry the token header to another host
+        redirect: 'error',
         signal: AbortSignal.timeout(timeout),
       });
     } catch (err) {

@@ -209,3 +209,19 @@ test('nothing listening: a warning, never failed', async () => {
   assert.match(c.notices.join('\n'), /not sent/);
   assert.deepEqual(c.failures, []);
 });
+
+test('a redirect is refused: the other host gets nothing, a warning, never failed', async () => {
+  const other = await gate();
+  const g = await gate((req, res) => res.writeHead(302, { location: other.url }).end());
+  try {
+    const c = await send({ url: g.url });
+    assert.equal(g.requests.length, 1);
+    assert.equal(other.requests.length, 0);
+    assert.match(c.notices.join('\n'), /not sent/);
+    assert.deepEqual(c.failures, []);
+    assert.equal(c.outputs.sent ?? '', '');
+  } finally {
+    await g.close();
+    await other.close();
+  }
+});
