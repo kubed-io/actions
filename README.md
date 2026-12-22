@@ -12,6 +12,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
 | [agent-run](agent-run/) | One agent's turn on the claude runner, by the agent's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the agent's settings and the schema the caller chose, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
+| [agent-run/output](agent-run/) | A turn's result for the agent-flow gate, a failed turn's too: how it ended and the schema's part of its structured output, POSTed once to the gate; the gate's answer never fails the job |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -70,6 +71,7 @@ jobs:
       queue: max
     steps:
     - uses: kubed-io/actions/agent-run@main
+      id: run
       with:
         agent: ${{ github.event.client_payload.agent }}
         prompt: ${{ github.event.client_payload.prompt }}
@@ -77,7 +79,22 @@ jobs:
         n8n_token: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
         project: ${{ vars.GCP_PROJECT }}
         workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+    - uses: kubed-io/actions/agent-run/output@main
+      if: always()
+      with:
+        agent: ${{ github.event.client_payload.agent }}
+        number: ${{ github.event.client_payload.number }}
+        address: ${{ steps.run.outputs.address }}
+        conclusion: ${{ steps.run.outputs.conclusion }}
+        outcome: ${{ steps.run.outcome }}
+        session_id: ${{ steps.run.outputs.session_id }}
+        comment_id: ${{ steps.run.outputs.comment_id }}
+        structured_file: ${{ steps.run.outputs.structured_file }}
 ```
+
+`agent-run/output` tells the agent-flow gate how the turn ended, under `if: always()` so a failed
+turn reports too. It sends once, to the runner's `AGENT_FLOW_GATE_URL` with the channel's token,
+and only warns when either is missing or the gate does not answer.
 
 An action cannot hold what is the job's, so the job must:
 

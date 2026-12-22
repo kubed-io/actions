@@ -1,0 +1,73 @@
+name: Agent Run · Output
+description: |
+  A turn's result for the agent-flow gate: how the turn ended and the schema's part of its
+  structured output, POSTed once to AGENT_FLOW_GATE_URL (on the runner) with AGENT_FLOW_N8N_TOKEN
+  (in the job's env, as agent-run sets it). Run it under `if: always()` after agent-run, so a
+  failed turn reports too. It never fails the job: a missing URL or token, a refusal or no answer
+  in 10 seconds is a warning.
+
+inputs:
+  agent:
+    description: The agent's name, as agent-run's `agent`.
+    required: true
+  number:
+    description: The issue or PR the turn was about; empty or 0 for none.
+    required: false
+    default: ""
+  address:
+    description: |
+      agent-run's `address`. Empty: `<repository name>/<agent>[-<number>]`, in lower case, as
+      agent-run works it out.
+    required: false
+    default: ""
+  context:
+    description: The conversation the turn resumed, as agent-run's `context`.
+    required: false
+    default: ""
+  conclusion:
+    description: agent-run's `conclusion`; empty when the turn never ran.
+    required: false
+    default: ""
+  outcome:
+    description: |
+      The agent-run step's `outcome`: `success` with a `success` conclusion is a success,
+      `cancelled` is cancelled, anything else a failure.
+    required: true
+  session_id:
+    description: agent-run's `session_id`.
+    required: false
+    default: ""
+  comment_id:
+    description: agent-run's `comment_id`.
+    required: false
+    default: ""
+  structured_file:
+    description: agent-run's `structured_file`, read for its `output` field.
+    required: false
+    default: ""
+
+outputs:
+  sent:
+    description: "`output` when the gate took it; empty otherwise."
+    value: ${{ steps.send.outputs.sent }}
+
+runs:
+  using: composite
+  steps:
+
+  - name: Send the Output
+    id: send
+    uses: actions/github-script@v9
+    env:
+      AGENT: ${{ inputs.agent }}
+      NUMBER: ${{ inputs.number }}
+      ADDRESS: ${{ inputs.address }}
+      CONTEXT: ${{ inputs.context }}
+      CONCLUSION: ${{ inputs.conclusion }}
+      OUTCOME: ${{ inputs.outcome }}
+      SESSION_ID: ${{ inputs.session_id }}
+      COMMENT_ID: ${{ inputs.comment_id }}
+      STRUCTURED_FILE: ${{ inputs.structured_file }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/../lib/output.js`).run({ context, core });

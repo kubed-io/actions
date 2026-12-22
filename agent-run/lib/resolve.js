@@ -62,10 +62,12 @@ function resolve({ collection, repository, agent, output, number, context }) {
     // from an issue event has; 0 is truthy to its `||` and no thread to its scripts
     issue_agent_number: n || '0',
     session_key: context || (n ? name : ''),
-    // GitHub's names are case-insensitive: one agent has one address however it was typed
-    address: `${repository.split('/').pop().toLowerCase()}/${name}`,
+    address: addressOf(repository, name),
   };
 }
+
+// GitHub's names are case-insensitive: one agent has one address however it was typed
+const addressOf = (repository, name) => `${repository.split('/').pop().toLowerCase()}/${name}`;
 
 async function run({ core, env = process.env }) {
   try {
@@ -100,4 +102,4 @@ async function bot({ github, core, env = process.env }) {
   }
 }
 
-module.exports = { resolve, run, bot };
+module.exports = { resolve, run, bot, addressOf };
