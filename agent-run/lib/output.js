@@ -31,7 +31,7 @@ function conclusionOf(outcome, conclusion) {
   return outcome === 'success' && conclusion === 'success' ? 'success' : 'failure';
 }
 
-function bodyOf({ repo, runId, runAttempt, agent, number, address, context, conclusion, outcome, sessionId, commentId, file }) {
+function bodyOf({ repo, runId, runAttempt, agent, number, address, context, turn, conclusion, outcome, sessionId, commentId, file }) {
   const n = whole(number);
   const ended = conclusionOf(outcome, conclusion);
   return {
@@ -43,6 +43,7 @@ function bodyOf({ repo, runId, runAttempt, agent, number, address, context, conc
     number: n,
     address: address || addressOf(repo, n ? `${agent}-${n}` : agent),
     context,
+    turn: String(turn ?? ''),
     conclusion: ended,
     session_id: sessionId || '',
     comment_id: whole(commentId),
@@ -68,6 +69,7 @@ async function run({ core, context, fetch = globalThis.fetch, env = process.env,
       number: env.NUMBER,
       address: (env.ADDRESS || '').trim(),
       context: env.CONTEXT || '',
+      turn: (env.TURN || '').trim(),
       conclusion: (env.CONCLUSION || '').trim(),
       outcome: (env.OUTCOME || '').trim(),
       sessionId: (env.SESSION_ID || '').trim(),

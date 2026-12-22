@@ -73,9 +73,15 @@ test('the body from a structured file', () => {
   const file = structured({ reply: 'Done.', notes: 'n', output: { spec_path: 'docs/spec.md', ready: true } });
   assert.deepEqual(body({ file, address: 'quick-mcp/spec-235' }), {
     type: 'output', repo: 'kubed-io/quick-mcp', run_id: 900, run_attempt: 2, agent: 'spec', number: 235,
-    address: 'quick-mcp/spec-235', context: 'spec-235', conclusion: 'success', session_id: 'sess-1',
+    address: 'quick-mcp/spec-235', context: 'spec-235', turn: '', conclusion: 'success', session_id: 'sess-1',
     comment_id: 4242, output: { spec_path: 'docs/spec.md', ready: true },
   });
+});
+
+test('the turn goes back as given, and as an empty string without one', () => {
+  assert.equal(body({ turn: '5f0c-abc' }).turn, '5f0c-abc');
+  assert.equal(body({}).turn, '');
+  assert.equal(body({ turn: undefined }).turn, '');
 });
 
 test('no file, an unreadable one, or one without an object output: output null', () => {
@@ -166,7 +172,7 @@ test('the body goes to the gate as JSON, the token in x-agent-flow-token and now
     assert.ok(![...c.notices, ...c.logs].join('\n').includes(TOKEN));
     assert.deepEqual(JSON.parse(r.body), {
       type: 'output', repo: 'kubed-io/Quick-MCP', run_id: 900, run_attempt: 2, agent: 'spec', number: 235,
-      address: 'quick-mcp/spec-235', context: 'spec-235', conclusion: 'success', session_id: 'sess-1',
+      address: 'quick-mcp/spec-235', context: 'spec-235', turn: '', conclusion: 'success', session_id: 'sess-1',
       comment_id: 4242, output: { a: 1 },
     });
     assert.equal(c.outputs.sent, 'output');

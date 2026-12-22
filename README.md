@@ -86,6 +86,7 @@ jobs:
         number: ${{ github.event.client_payload.number }}
         address: ${{ steps.run.outputs.address }}
         context: ${{ github.event.client_payload.context }}
+        turn: ${{ github.event.client_payload.turn }}
         conclusion: ${{ steps.run.outputs.conclusion }}
         outcome: ${{ steps.run.outcome }}
         session_id: ${{ steps.run.outputs.session_id }}
@@ -95,7 +96,8 @@ jobs:
 
 `agent-run/output` tells the agent-flow gate how the turn ended, under `if: always()` so a failed
 turn reports too. It sends once, to the runner's `AGENT_FLOW_GATE_URL` with the channel's token,
-and only warns when either is missing or the gate does not answer.
+and only warns when either is missing or the gate does not answer. `turn` is the id the
+dispatch carried, sent back so the process knows which run an answer came from.
 
 An action cannot hold what is the job's, so the job must:
 

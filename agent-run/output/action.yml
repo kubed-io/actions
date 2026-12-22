@@ -24,6 +24,10 @@ inputs:
     description: The conversation the turn resumed, as agent-run's `context`.
     required: false
     default: ""
+  turn:
+    description: The turn's id, from the dispatch that started it; empty for none
+    required: false
+    default: ""
   conclusion:
     description: agent-run's `conclusion`; empty when the turn never ran.
     required: false
@@ -63,6 +67,7 @@ runs:
       NUMBER: ${{ inputs.number }}
       ADDRESS: ${{ inputs.address }}
       CONTEXT: ${{ inputs.context }}
+      TURN: ${{ inputs.turn }}
       CONCLUSION: ${{ inputs.conclusion }}
       OUTCOME: ${{ inputs.outcome }}
       SESSION_ID: ${{ inputs.session_id }}
