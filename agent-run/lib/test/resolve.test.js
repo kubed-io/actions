@@ -6,9 +6,9 @@ const path = require('path');
 const resolve = require('../resolve');
 const fake = require('../../../issue-agent/lib/test/fake');
 
-// a roles folder as the claude runner's talent-show clone has it: review and spec with a
+// the claude runner's agent collection as its talent-show clone has it: review and spec with a
 // schema, spec-draft with settings only
-function roles() {
+function collection() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-run-'));
   const put = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -24,15 +24,21 @@ function roles() {
 
 async function run(over) {
   const core = fake.core();
-  const env = { CLAUDE_ROLES: roles(), GITHUB_REPOSITORY: 'kubed-io/github', AGENT: 'review', OUTPUT: '', NUMBER: '', CONTEXT: '', ...over };
+  const env = { CLAUDE_ROLES: collection(), GITHUB_REPOSITORY: 'kubed-io/github', AGENT: 'review', OUTPUT: '', NUMBER: '', CONTEXT: '', ...over };
   await resolve.run({ core, env });
   return { core, env };
 }
 
-test('a role with a schema: its settings and its schema', async () => {
+test('an agent with a schema and output empty: its settings and no schema', async () => {
   const { core, env } = await run({ AGENT: 'review' });
   assert.deepEqual(core.failures, []);
   assert.equal(core.outputs.settings, path.join(env.CLAUDE_ROLES, 'review', 'settings.json'));
+  assert.equal(core.outputs.schema, '');
+});
+
+test('output naming an agent\'s schema: that schema', async () => {
+  const { core, env } = await run({ AGENT: 'review', OUTPUT: 'review' });
+  assert.deepEqual(core.failures, []);
   assert.equal(core.outputs.schema, path.join(env.CLAUDE_ROLES, 'review', 'schema.json'));
 });
 
@@ -65,30 +71,30 @@ test('inline output that is not a JSON object is refused', async () => {
   }
 });
 
-test('output naming a role with no schema.json is refused', async () => {
+test('output naming an agent with no schema.json is refused', async () => {
   const { core } = await run({ OUTPUT: 'spec-draft' });
-  assert.match(core.failures.join(), /spec-draft\/schema\.json/);
+  assert.match(core.failures.join(), /output names spec-draft, but .*spec-draft\/schema\.json does not exist/);
 });
 
 test('output as a path is refused, even to a schema that exists', async () => {
   const { env } = await run({});
   for (const output of ['review/schema.json', `${env.CLAUDE_ROLES}/review/schema.json`, '../review', 'review.json']) {
     const { core } = await run({ OUTPUT: output, CLAUDE_ROLES: env.CLAUDE_ROLES });
-    assert.match(core.failures.join(), /output/, output);
+    assert.match(core.failures.join(), /output must be a schema's name/, output);
     assert.equal(core.outputs.schema, undefined, output);
   }
 });
 
-test('a missing role is refused, naming its settings file', async () => {
+test('a missing agent is refused, naming its settings file', async () => {
   const { core } = await run({ AGENT: 'nobody' });
-  assert.match(core.failures.join(), /nobody\/settings\.json/);
+  assert.match(core.failures.join(), /no agent nobody: .*nobody\/settings\.json does not exist/);
   assert.equal(core.outputs.settings, undefined);
 });
 
 test('a name with a slash or .. is refused before any file is read', async () => {
   for (const agent of ['review/../spec', '../review', 'kubed/review', '..', 'review/']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent must be a role's name/, agent);
+    assert.match(core.failures.join(), /agent must be an agent's name/, agent);
     assert.equal(core.outputs.settings, undefined, agent);
   }
 });
@@ -96,14 +102,14 @@ test('a name with a slash or .. is refused before any file is read', async () =>
 test('a name ending in - and digits is refused: an address must read one way', async () => {
   for (const agent of ['review-12', 'spec-0']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent must be a role's name/, agent);
+    assert.match(core.failures.join(), /agent must be an agent's name/, agent);
   }
 });
 
 test('a name that is not lowercase letters, digits and dashes is refused', async () => {
   for (const agent of ['', 'Review', '1review', '-review', 'review_x', 'review x', 'review\n']) {
     const { core } = await run({ AGENT: agent });
-    assert.match(core.failures.join(), /agent must be a role's name/, JSON.stringify(agent));
+    assert.match(core.failures.join(), /agent must be an agent's name/, JSON.stringify(agent));
   }
 });
 

@@ -1,15 +1,15 @@
 name: Agent Run
 description: |
-  Runs one agent role's turn on the claude runner: the checkout, the App's token, the
-  agent-flow channel's env, the thread comment when there is a number, issue-agent with the
-  role's settings and schema, and the answer posted on a token minted after the turn. It routes
+  Runs one agent's turn on the claude runner: the checkout, the App's token, the agent-flow
+  channel's env, the thread comment when there is a number, issue-agent with the agent's settings
+  and the chosen schema, and the answer posted on a token minted after the turn. It routes
   nothing: what the agent answers is its outputs, for the caller.
 
 inputs:
   agent:
     description: |
-      The agent role's name, a folder of the runner's CLAUDE_ROLES with a settings.json: `review`,
-      `spec-draft`. Never a path.
+      The agent's name: its settings are `<name>/settings.json` in the runner's agent collection,
+      CLAUDE_ROLES. `review`, `spec-draft`. Never a path.
     required: true
   prompt:
     description: The turn's words, always the turn, quoted above the answer.
@@ -30,8 +30,8 @@ inputs:
     default: ""
   output:
     description: |
-      The schema of the answer: empty for the agent's own schema.json, if it has one; a role's
-      name for that role's; inline JSON starting with `{`.
+      The schema of the answer, chosen apart from the agent: empty for none; a name for
+      `<name>/schema.json` in the agent collection; inline JSON starting with `{`.
     required: false
     default: ""
   n8n_token:
@@ -55,8 +55,11 @@ inputs:
 
 outputs:
   output:
-    description: The role's part of the structured output, as JSON.
+    description: The schema's part of the structured output, as JSON.
     value: ${{ steps.agent.outputs.output }}
+  structured_file:
+    description: The file issue-agent wrote the whole structured output to, empty when none.
+    value: ${{ steps.agent.outputs.structured_file }}
   reply:
     description: The agent's reply.
     value: ${{ steps.agent.outputs.reply }}
@@ -82,8 +85,8 @@ runs:
   using: composite
   steps:
 
-  # a wrong name, a missing role or another runner fails here, before anything is posted
-  - name: Resolve the Role
+  # a wrong name, a missing agent or another runner fails here, before anything is posted
+  - name: Resolve the Agent
     id: resolve
     uses: actions/github-script@v9
     env:

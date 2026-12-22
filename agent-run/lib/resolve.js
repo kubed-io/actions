@@ -1,31 +1,29 @@
-// What agent-run hands issue-agent, worked out before anything is posted: the role's settings
-// and schema as paths that exist, the session, and the agent's address.
+// What agent-run hands issue-agent, worked out before anything is posted: the agent's settings
+// and the answer's schema as paths that exist, the session, and the agent's address.
 //
-// `agent` is a role's name and nothing else, so a dispatch never carries a path. A name ending
-// in `-<digits>` is refused: the address `<agent>-<number>` must read one way.
+// `agent` and `output` are names in the runner's agent collection and nothing else, so a dispatch
+// never carries a path. A name ending in `-<digits>` is refused: the address `<agent>-<number>`
+// must read one way.
 
 const fs = require('fs');
 const path = require('path');
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
-function roleName(value, what) {
+function nameOf(value, what) {
   if (!NAME.test(value) || /-\d+$/.test(value)) {
-    throw new Error(`${what} must be a role's name (lowercase letters, digits and dashes, not ending in -<digits>), not ${JSON.stringify(value)}`);
+    throw new Error(`${what} (lowercase letters, digits and dashes, not ending in -<digits>), not ${JSON.stringify(value)}`);
   }
   return value;
 }
 
 const isFile = (p) => fs.existsSync(p) && fs.statSync(p).isFile();
 
-// empty: the agent's own schema when it has one; a role's name: that role's, which must exist;
-// `{...}`: inline JSON, passed as it is. issue-agent reads a path that does not exist as JSON
-// text, so no path goes to it unless the file is there.
-function schemaOf(roles, agent, output) {
-  if (!output) {
-    const own = path.join(roles, agent, 'schema.json');
-    return isFile(own) ? own : '';
-  }
+// The answer's schema is a choice of its own: a schema.json beside the agent's settings counts
+// only when `output` names it. issue-agent reads a path that does not exist as JSON text, so no
+// path goes to it unless the file is there.
+function schemaOf(collection, output) {
+  if (!output) return '';
   if (output.startsWith('{')) {
     let parsed;
     try {
@@ -36,7 +34,7 @@ function schemaOf(roles, agent, output) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('output must be a JSON object');
     return output;
   }
-  const file = path.join(roles, roleName(output, 'output'), 'schema.json');
+  const file = path.join(collection, nameOf(output, "output must be a schema's name"), 'schema.json');
   if (!isFile(file)) throw new Error(`output names ${output}, but ${file} does not exist`);
   return file;
 }
@@ -48,12 +46,12 @@ function numberOf(value) {
   return value;
 }
 
-function resolve({ roles, repository, agent, output, number, context }) {
-  roleName(agent, 'agent');
-  if (!roles) throw new Error('CLAUDE_ROLES is empty: agent-run runs on the claude runner only');
-  const settings = path.join(roles, agent, 'settings.json');
-  if (!isFile(settings)) throw new Error(`no role ${agent}: ${settings} does not exist`);
-  const schema = schemaOf(roles, agent, output);
+function resolve({ collection, repository, agent, output, number, context }) {
+  nameOf(agent, "agent must be an agent's name");
+  if (!collection) throw new Error('CLAUDE_ROLES is empty: agent-run runs on the claude runner only');
+  const settings = path.join(collection, agent, 'settings.json');
+  if (!isFile(settings)) throw new Error(`no agent ${agent}: ${settings} does not exist`);
+  const schema = schemaOf(collection, output);
   const n = numberOf(number);
   const name = n ? `${agent}-${n}` : agent;
   return {
@@ -72,7 +70,7 @@ function resolve({ roles, repository, agent, output, number, context }) {
 async function run({ core, env = process.env }) {
   try {
     const out = resolve({
-      roles: env.CLAUDE_ROLES || '',
+      collection: env.CLAUDE_ROLES || '',
       repository: env.GITHUB_REPOSITORY || '',
       agent: env.AGENT || '',
       output: (env.OUTPUT || '').trim(),
@@ -80,7 +78,7 @@ async function run({ core, env = process.env }) {
       context: env.CONTEXT || '',
     });
     for (const [k, v] of Object.entries(out)) core.setOutput(k, v);
-    core.info(`${out.address}: ${out.settings}${out.schema.startsWith('{') ? ', inline schema' : out.schema ? `, ${out.schema}` : ', no role schema'}`);
+    core.info(`${out.address}: ${out.settings}${out.schema.startsWith('{') ? ', inline schema' : out.schema ? `, ${out.schema}` : ', no schema'}`);
   } catch (err) {
     core.setFailed(err.message);
   }

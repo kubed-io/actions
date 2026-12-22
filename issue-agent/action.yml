@@ -169,6 +169,9 @@ outputs:
   output:
     description: The role's part of the structured output, as JSON.
     value: ${{ steps.read.outputs.output }}
+  structured_file:
+    description: The file the whole structured output was written to, empty when none.
+    value: ${{ steps.read.outputs.structured_file }}
   reply:
     description: The agent's reply.
     value: ${{ steps.read.outputs.reply }}

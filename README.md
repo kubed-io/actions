@@ -11,7 +11,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [kubectl](kubectl/) | Runs a kubectl command, its stdout and stderr in files of their own for the steps after it |
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
-| [agent-run](agent-run/) | One agent role's turn on the claude runner, by the role's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the role's settings and schema, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
+| [agent-run](agent-run/) | One agent's turn on the claude runner, by the agent's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the agent's settings and the schema the caller chose, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -36,10 +36,11 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 ### agent-run
 
 One agent's turn in a repository's own `agent.yml`: n8n sends a `repository_dispatch` of type
-`agent` with the agent's name and a prompt, and the job runs it. `agent` names an agent role
-(see [The agent workflows](#the-agent-workflows)), and `output` picks the schema of the answer: a
-role's name, or inline JSON. With a `number` the answer is a comment on that issue or PR, and
-the agent's address is `<repository name>/<agent>-<number>`, in lower case.
+`agent` with the agent's name and a prompt, and the job runs it. `agent` names a settings file
+in the runner's agent collection (see [The agent workflows](#the-agent-workflows)), and `output`
+picks the schema of the answer on its own: empty for none, a schema's name, or inline JSON. With
+a `number` the answer is a comment on that issue or PR, and the agent's address is
+`<repository name>/<agent>-<number>`, in lower case.
 
 ```yaml
 name: Agent
@@ -122,16 +123,16 @@ jobs:
 
 ### The agent workflows
 
-**Agents and roles.** An *agent* is one of the kubed-runner plugin's agent files in
-kubed-io/talent-show (`plugins/kubed-runner/agents/`): who it is and how it works. An *agent
-role* is a folder beside them in `plugins/kubed-runner/roles/` (`spec`, `spec-draft`, `plan`,
-`code`, `review`, `debug`, `renovate`): the `settings.json` a job runs the agent with, its tools
-(`permissions.allow` and `deny`) included, and the `schema.json` of what it answers. An agent can
-take on one or more roles, and two roles can share an agent with different settings and outputs:
-`spec-draft` is the spec agent on a turn that writes the spec, with `spec`'s schema. The claude
-runner sets `CLAUDE_ROLES` to the roles in its talent-show marketplace clone, and a job passes
-`${{ env.CLAUDE_ROLES }}/<role>/settings.json` and `schema.json` to issue-agent, which only takes
-paths.
+**Agents and settings.** An agent's definition is one of the kubed-runner plugin's agent files
+in kubed-io/talent-show (`plugins/kubed-runner/agents/`): who it is and how it works. The agent
+collection is the folder beside them, `plugins/kubed-runner/roles/` (`spec`, `spec-draft`,
+`plan`, `code`, `review`, `debug`, `renovate`). Each of its folders holds a `settings.json`,
+which picks an agent definition and the tools a job runs it with (`permissions.allow` and
+`deny`), and may hold a `schema.json`, an output schema. The schema is a separate choice: two
+settings can share an agent definition, and a turn can answer to any schema, or none. The claude
+runner sets `CLAUDE_ROLES` to that folder in its talent-show marketplace clone, and a job passes
+`${{ env.CLAUDE_ROLES }}/<agent>/settings.json` and a `<name>/schema.json` to issue-agent, which
+only takes paths.
 
 Their jobs on the `claude` runner run for a `repository_dispatch` only, which always runs the
 caller on the default branch: the runner group lists these files, so no branch's caller reaches
@@ -175,8 +176,8 @@ n8n dispatches the first error on a head again (`reason: review-error`, `run_id`
 from that retry goes to the parent on a sub-issue PR, or to Dr K on the PR.
 
 agent-renovate.yml takes no inputs. Its dispatch is `{pull_request, reason, comment_id}`,
-`reason` being `opened`, `comment` (with the comment's id) or `updated`. Its role files are
-kubed-runner's `roles/renovate/` in talent-show, whose settings deny deploying, committing
+`reason` being `opened`, `comment` (with the comment's id) or `updated`. Its settings and schema
+are kubed-runner's `roles/renovate/` in talent-show, whose settings deny deploying, committing
 and merging, and give the automatic compact the agent's keep-list.
 
 ### kubectl.yml inputs
