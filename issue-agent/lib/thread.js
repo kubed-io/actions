@@ -93,6 +93,39 @@ function unseen(messages, seen, trust) {
     && (!seen || m.at > seen.through));
 }
 
+const fold = (text) => (text || '').replace(/\s+/g, ' ').trim();
+
+// A dispatch's prompt may already give a message: in its words, or as a link to it when it had
+// no room for them. Its words inside a longer word are not the message.
+function holds(prompt, m) {
+  const anchor = { comment: 'issuecomment', review: 'pullrequestreview' }[m.kind];
+  if (anchor && new RegExp(`#${anchor}-${m.id}(?!\\d)`).test(prompt)) return true;
+  const text = fold(prompt);
+  const body = fold(m.body);
+  if (!body) return false;
+  for (let i = text.indexOf(body); i !== -1; i = text.indexOf(body, i + 1)) {
+    if (!/\w/.test(text[i - 1] || '') && !/\w/.test(text[i + body.length] || '')) return true;
+  }
+  return false;
+}
+
+const ALSO = 'Also on this thread, and given to no turn yet:';
+
+// A dispatch that asked for `unseen`: what it is told beside its prompt, and how far its answer
+// has then seen. Whoever sent the prompt may never have heard of a message (a webhook that was
+// lost), so the thread is asked, not the sender. With no marker yet the session has had no turn
+// to be behind: it is told nothing, and its answer starts the marker at the thread's end.
+function heard({ messages, seen, trust, prompt }) {
+  const since = unseen(messages, seen, trust);
+  const last = since[since.length - 1];
+  const news = seen ? since.filter((m) => !holds(prompt, m)) : [];
+  return {
+    also: news.length ? `\n\n---\n\n${ALSO}\n\n${news.map((m) => `**${hhmm(m.at)}**\n\n${render(m, trust)}`).join('\n\n---\n\n')}` : '',
+    through: last ? last.at : seen?.through || '',
+    id: last ? String(last.id) : seen?.id || '',
+  };
+}
+
 function editedSince(messages, seen, trust) {
   if (!seen) return [];
   return messages.filter((m) => m.kind === 'comment' && isTrusted(m.user, trust)
@@ -148,13 +181,16 @@ function note({ number, login, at, scratch, edited, fresh, dispatch, conflictWit
   return `—\n${parts.join(' · ')}`;
 }
 
-function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, lead, conflictWith = '' }) {
+function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, lead, unseen: tell = false, conflictWith = '' }) {
   const edited = editedSince(messages, seen, trust);
   if (prompt && prompt.trim()) {
+    const { also, through, id } = tell
+      ? heard({ messages, seen, trust, prompt })
+      : { also: '', through: seen?.through || '', id: seen?.id || '' };
     return {
-      text: `${prompt.trim()}\n\n${note({ number, scratch, edited, fresh, dispatch: true, conflictWith })}`,
-      through: seen?.through || '',
-      id: seen?.id || '',
+      text: `${prompt.trim()}${also}\n\n${note({ number, scratch, edited, fresh, dispatch: true, conflictWith })}`,
+      through,
+      id,
       before: messages,
     };
   }
@@ -321,9 +357,10 @@ async function pullFiles(github, { owner, repo, number, trust, dir, standing }) 
 }
 
 // prompt_when: always makes the event's prompt the turn; quiet, the default, makes it the
-// turn only when the thread has nothing new (an event with no words: a label, a push)
+// turn only when the thread has nothing new (an event with no words: a label, a push).
+// `unseen` is for the first alone: the other two give the thread's new messages themselves
 function prompts(env) {
-  if (env.PROMPT_WHEN === 'always') return { prompt: env.PROMPT };
+  if (env.PROMPT_WHEN === 'always') return { prompt: env.PROMPT, ...(env.UNSEEN === 'true' ? { unseen: true } : {}) };
   return env.PROMPT_WHEN === 'lead' ? { lead: env.PROMPT } : { nudge: env.PROMPT };
 }
 

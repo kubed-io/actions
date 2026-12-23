@@ -55,6 +55,13 @@ inputs:
     description: "`quiet`: the prompt is the turn only when the thread has nothing new. `always`: every run, quoted above the reply. `lead`: every run, followed by the thread's unseen messages, which the turn answers."
     required: false
     default: quiet
+  unseen:
+    description: >
+      `true`, with `prompt_when: always`: the thread's trusted messages since this session's last
+      answer that the prompt does not already give follow the prompt, so a turn started off the
+      thread hears what its sender never had. Each answer then marks how far it read.
+    required: false
+    default: "false"
   header:
     description: "A markdown template above the reply: {{ output.<field> }}, {{ link:output.<field> }} (a link to that file, its wiki page in a wiki submodule), {{ run_url }}, {{ session_id }}, {{ number }}, {{ blob }}. Empty, no header."
     required: false
@@ -265,6 +272,7 @@ runs:
       NUMBER: ${{ inputs.number || github.event.issue.number || github.event.pull_request.number }}
       PROMPT: ${{ inputs.prompt }}
       PROMPT_WHEN: ${{ inputs.prompt_when }}
+      UNSEEN: ${{ inputs.unseen }}
       TRUSTED_IDS: ${{ inputs.trusted || format('{0},{1}', env.CLAUDE_OWNER_ID, env.CLAUDE_TRUSTED_BOTS) }}
       TRUSTED_BOTS: ${{ inputs.trusted || env.CLAUDE_TRUSTED_BOTS }}
       SESSION_KEY: ${{ inputs.session_key }}
