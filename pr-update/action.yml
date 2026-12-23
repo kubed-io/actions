@@ -4,7 +4,7 @@ description: >
   first, else the base merged in the checkout, where a submodule pointer (the docs wiki)
   moves to its remote's head when that head holds both sides and the changelog's conflict
   hunks keep both sides' lines. Any other conflict is left for the PR's agent, and an agent's
-  PR is sent the `agent-code` dispatch (reason `conflict`) that says so. A base that changed a
+  PR is sent the dispatch (`event-type`) that says so. A base that changed a
   workflow file, which the App may not write, is left for a person, and an agent's PR is told
   so once. A family's branch (`issue-<P>`) the update moved is then followed: its sub-issues'
   PRs are brought up to date too, each base once a run. The merge commit is
@@ -29,16 +29,23 @@ inputs:
     default: CHANGELOG.md
   pull-request:
     description: >
-      One PR to bring up to date, its base read from it, in place of every PR on `base`. A
-      turn's own run sends it once the turn is over: a live turn's PR is never merged under it.
+      One PR to bring up to date, its base read from it, in place of every PR on `base`, as
+      once a turn on it is over: a live turn's PR is never merged under it.
     required: false
     default: ''
   prefix:
     description: >
-      The head prefix of the agents' PRs: a conflict left on one is dispatched to its agent as
-      `agent-code`. Empty dispatches nothing.
+      The head prefix of the agents' PRs: what one needs is dispatched as `event-type`. Empty
+      dispatches nothing.
     required: false
     default: issue-
+  event-type:
+    description: >
+      The `repository_dispatch` an agent's PR that needs something is sent as. `agent-code`, the
+      old flow's, says only that a merge conflicts. `branch-update`, for n8n, says each `state`:
+      `behind` (a turn is running on it, so nothing was merged), `conflict` or `workflows`.
+    required: false
+    default: agent-code
 
 outputs:
   results:
@@ -69,6 +76,7 @@ runs:
       CHANGELOG: ${{ inputs.changelog }}
       PREFIX: ${{ inputs.prefix }}
       PULL_REQUEST: ${{ inputs.pull-request }}
+      EVENT_TYPE: ${{ inputs.event-type }}
     with:
       github-token: ${{ steps.app.outputs.token }}
       script: |
