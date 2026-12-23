@@ -22,6 +22,19 @@ inputs:
     description: Markdown added to the answer after the parts (a commit's `summary`, say); nothing when empty.
     required: false
     default: ""
+  review:
+    description: |
+      Line comments on the PR's diff, from a task's structured output, as JSON:
+      `{"comments": [{"path", "line", "start_line"?, "body", "suggestion"?}]}`. The answer is
+      then one review with them under it. Empty, `null` or no comments: nothing.
+    required: false
+    default: ""
+  review_sha:
+    description: >
+      The commit the comments in `review` were made on (issue-agent's `reviewed_sha`), which
+      needs `contents: read` on the token; the PR's head when empty.
+    required: false
+    default: ""
 
 outputs:
   comment_id:

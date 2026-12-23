@@ -6,8 +6,8 @@
 // run, since n8n reposts it under each in-flight reply. One without the run's marker (`live:
 // false`) never moves, so its id is enough.
 //
-// With line comments (lines.js) the answer is one review instead: the same body, the comments
-// under it, and the placeholder goes. Either way, one post.
+// With line comments (lines.js), a step's or the `review` input's, the answer is one review
+// instead: the same body, the comments under it, and the placeholder goes. Either way, one post.
 
 const { placeholder, reply, failure } = require('../../issue-agent/lib/comment');
 const { seenMarker } = require('../../issue-agent/lib/state');
@@ -99,8 +99,9 @@ async function end({ github, context, core, env = process.env }) {
   // what the workflow adds after the steps' parts
   const texts = [...parts.partsOf(dir), ...[(env.INPUT_APPEND || '').trim()].filter(Boolean)];
   core.setOutput('review_id', '');
+  const given = lines.fromInput(env.INPUT_REVIEW, core);
   // nothing was said: no answer, and no spinner left behind
-  if (!texts.length) {
+  if (!texts.length && !given.length) {
     await remove({ github, context, number, known });
     parts.finalize(dir, 0);
     core.setOutput('comment_id', '');
@@ -108,7 +109,10 @@ async function end({ github, context, core, env = process.env }) {
   }
   const seen = parts.seenOf(dir);
   const bodyWith = (extra) => answerBody({ texts: extra ? [...texts, extra] : texts, runUrl: info.run_url, seen });
-  const said = parts.linesOf(dir);
+  let said = parts.linesOf(dir);
+  if (given.length) {
+    said = lines.join(said, await lines.place({ github, context, core, number, comments: given, sha: (env.INPUT_REVIEW_SHA || '').trim() }));
+  }
   if (said?.inline.length) {
     const review = await lines.postReview({ github, context, core, number, lines: said, bodyWith });
     if (review) {
@@ -120,8 +124,7 @@ async function end({ github, context, core, env = process.env }) {
     }
   }
   // no review: any line comments are listed in the comment
-  const all = said ? [...said.inline, ...said.outside] : [];
-  const body = bodyWith(lines.listed(all, said?.inline.length ? 'Line comments' : 'Outside the diff'));
+  const body = bodyWith(said ? lines.inBody(said, true) : '');
   const data = await write({ github, context, number, known, body });
   parts.finalize(dir, data.id);
   core.setOutput('comment_id', String(data.id));
