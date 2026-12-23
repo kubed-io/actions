@@ -176,15 +176,13 @@ function mergeSettings(job, hooks) {
   return merged;
 }
 
-// the channel's profile when live_messages is on and the runner can carry it, else null
+// the channel's profile when live_messages is on and the runner has one, else null; the
+// runner's channel writes its own presence, so no token or callback URL is needed
 function channelOf(env, core) {
   if (env.LIVE_MESSAGES !== 'true') return null;
   const file = path.join(env.CLAUDE_MCP_PROFILES || '', 'channel.json');
-  let why = '';
-  if (!env.AGENT_FLOW_N8N_TOKEN || !env.AGENT_FLOW_CALLBACK_URL) why = 'AGENT_FLOW_N8N_TOKEN or AGENT_FLOW_CALLBACK_URL is not set';
-  else if (!env.CLAUDE_MCP_PROFILES || !fs.existsSync(file)) why = `there is no channel profile at ${file}`;
-  if (why) {
-    core.warning(`live_messages is on, but ${why}: messages wait for the next turn`);
+  if (!env.CLAUDE_MCP_PROFILES || !fs.existsSync(file)) {
+    core.warning(`live_messages is on, but there is no channel profile at ${file}: messages wait for the next turn`);
     return null;
   }
   return JSON.parse(fs.readFileSync(file, 'utf8'));
