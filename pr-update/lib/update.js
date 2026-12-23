@@ -13,14 +13,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { git, unmerged, isLink, mergeTreeOf } = require('../../git/lib/merge');
 
 const IDENTITY = ['-c', 'user.name=pr-update', '-c', 'user.email=pr-update@users.noreply.github.com'];
-
-async function git(exec, root, args, { env, ok = false } = {}) {
-  const r = await exec.getExecOutput('git', ['-C', root, ...args], { silent: true, ignoreReturnCode: true, env });
-  if (r.exitCode && !ok) throw new Error(`git ${args[0]} failed: ${(r.stderr || r.stdout || '').trim() || `exit ${r.exitCode}`}`);
-  return { code: r.exitCode, out: r.stdout || '', err: r.stderr || '' };
-}
 
 // git reads config from GIT_CONFIG_COUNT/KEY_n/VALUE_n: an auth header that never shows in
 // a logged command line. The empty value first drops a header the checkout persisted, so
@@ -32,20 +27,6 @@ function authEnv(core, token, server = 'https://github.com') {
   return { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: key, GIT_CONFIG_VALUE_1: header };
 }
 
-// `git ls-files -u -z`: each conflicted path and its stages (1 the merge base, 2 ours, 3 theirs)
-function unmerged(out) {
-  const paths = new Map();
-  for (const rec of out.split('\0').filter(Boolean)) {
-    const m = /^(\d+) ([0-9a-f]+) (\d)\t([\s\S]*)$/.exec(rec);
-    if (!m) continue;
-    const [, mode, sha, stage, p] = m;
-    if (!paths.has(p)) paths.set(p, {});
-    paths.get(p)[stage] = { mode, sha };
-  }
-  return [...paths].map(([p, stages]) => ({ path: p, stages }));
-}
-
-const isLink = (s) => s[2]?.mode === '160000' && s[3]?.mode === '160000';
 const isText = (s) => [s[2], s[3]].every((x) => x && /^1006[0-9]{2}$/.test(x.mode));
 
 // each conflict hunk as theirs (the base's lines), then ours (the PR's) but for lines the
@@ -192,26 +173,6 @@ async function resolveLink({ exec, root, env, conflict, heads, branch, base }) {
   if (!to) return null;
   await git(exec, root, ['update-index', '--cacheinfo', `160000,${to},${conflict.path}`], { env });
   return holds ? { via: 'head' } : { via: 'merge', ...merged };
-}
-
-// `git merge-tree --write-tree --name-only -z`: the tree, the conflicted files, and whether
-// every conflict is a passage both changed (`CONFLICT (contents)`), which leaves markers in
-// the file; one deleted on a side, a binary, a rename does not
-function mergeTreeOf(out) {
-  const recs = out.split('\0');
-  const tree = (recs[0] || '').trim();
-  let i = 1;
-  const files = [];
-  while (i < recs.length && recs[i] !== '') files.push(recs[i++]);
-  let text = true;
-  for (i += 1; i < recs.length;) {
-    const count = Number(recs[i]);
-    if (!Number.isInteger(count) || recs[i] === '') break;
-    const type = recs[i + 1 + count];
-    if (type !== 'Auto-merging' && type !== 'CONFLICT (contents)') text = false;
-    i += count + 3;
-  }
-  return { tree, files, text };
 }
 
 // The two sides' wiki commits merged onto the PR's own wiki branch: git/commit puts a branch's
