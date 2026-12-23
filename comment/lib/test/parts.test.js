@@ -47,10 +47,36 @@ test('one seen entry per session, in answer order; a later turn moves its own, n
   ]);
 });
 
+test('the boxes are no part, and a later turn\'s replace them, with none too', () => {
+  const dir = tmp();
+  parts.addBoxes(dir, 'first\n');
+  parts.addPart(dir, 'a', 'text');
+  assert.deepEqual(parts.partsOf(dir), ['text']);
+  assert.equal(parts.boxesOf(dir), 'first');
+  parts.addBoxes(dir, 'second');
+  assert.equal(parts.boxesOf(dir), 'second');
+  parts.addBoxes(dir, '');
+  assert.equal(parts.boxesOf(dir), '');
+});
+
+test('the open questions are no part either, and a later turn\'s replace them', () => {
+  const dir = tmp();
+  parts.addQuestions(dir, 'first\n');
+  parts.addBoxes(dir, 'boxes');
+  assert.deepEqual(parts.partsOf(dir), []);
+  assert.equal(parts.questionsOf(dir), 'first');
+  assert.equal(parts.boxesOf(dir), 'boxes');
+  parts.addQuestions(dir, '');
+  assert.equal(parts.questionsOf(dir), '');
+  assert.equal(parts.boxesOf(dir), 'boxes');
+});
+
 test('a missing directory reads as nothing', () => {
   const dir = tmp();
   assert.deepEqual(parts.partsOf(dir), []);
   assert.deepEqual(parts.seenOf(dir), []);
+  assert.equal(parts.boxesOf(dir), '');
+  assert.equal(parts.questionsOf(dir), '');
   assert.equal(parts.commentOf(dir), null);
   assert.equal(parts.isFinal(dir), false);
 });

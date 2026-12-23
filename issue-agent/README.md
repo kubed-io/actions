@@ -62,7 +62,7 @@ The action wraps the `schema` it is given in its own:
 | `review` | `review: true`, on a PR | `comments[]`: `path`, `line` (and `start_line`), `body`, `suggestion`. |
 | `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
-| `output` | `schema` given | The fields `schema` asks for. |
+| `output` | `schema` given | The fields `schema` asks for. Its `open_questions` are listed and its `boxes` drawn, see [Open questions](#open-questions) and [Boxes](#boxes). |
 
 Beside the turn, in `{scratch_dir}/`: `context.md`, `notes.md`, and on a PR `pr.md`,
 `reviews.md`, `issues.md` (each linked issue with its agent's notes) and `diff.md` (every
@@ -148,6 +148,71 @@ The placeholder carries `<!-- issue-agent-placeholder {"run_id": N} -->`, since 
 under each in-flight reply: the answer and the failure note find it by that. The
 answer's seen marker covers the comments and reviews the hook handed over, but never one older
 that it did not, so the comment's own queued run finds nothing new and none is lost.
+
+## Open questions
+
+An output with an `open_questions` key ends the answer with them, each a line of text that a reply
+answers, above the [boxes](#boxes):
+
+```json
+{
+  "open_questions": [
+    { "text": "Which port?" },
+    { "text": "Does it need auth?", "from": 12 }
+  ]
+}
+```
+
+```markdown
+**Open questions** — answer in a reply
+
+- Which port?
+- Does it need auth? (#12)
+```
+
+- `from` is the sub-issue that asked. An entry without `text` is left out, and with none left
+  nothing is shown.
+- A question that the output's choice boxes ask in the same words is left to the boxes.
+- They go where the boxes go: in the comment or the review's body, by comment/end when it has
+  `comment_id`, and never in the `reply` output.
+- A parent's running list, kept on the parent issue and on its pull request, is
+  [issue-agent/questions](questions/action.yml)'s.
+
+## Boxes
+
+An output with a `boxes` key ends the comment with a checkbox for each box in it, for the
+maintainer to tick:
+
+| `kind` | Its other keys | Drawn as |
+|---|---|---|
+| `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
+| `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
+| `acceptance` | | "Approve this" |
+
+```json
+{
+  "boxes": [
+    { "kind": "choice", "question": "Which store?", "answer": "Redis", "pick_one": true },
+    { "kind": "choice", "question": "Which store?", "answer": "A file", "pick_one": true },
+    { "kind": "acceptance" }
+  ]
+}
+```
+
+Choices come first, by question, then sub-issues, then the acceptance box. A box without a key it
+needs is left out. The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
+lists the boxes in the order of their lines, so what reads a tick needs no text of a line
+([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is
+the reader's.
+
+- With `comment_id`, comment/end writes them under everything else in the comment; without it they
+  close the reply's comment. They are never in the `reply` output.
+- An answer that goes as a review (line comments) ends with them too, in the review's body: a
+  tick there is an edit of the review, not of a comment.
+- Each comment has its own: a later turn changes nothing in an older comment.
+- `sub_issues` in an output that has `boxes` are drawn as sub-issue boxes when `boxes` has none. In
+  an output without the key they close the reply as a proposal, which
+  [issue-agent/proposal](proposal/action.yml) reads.
 
 ## Inside comment/start and comment/end
 

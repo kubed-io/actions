@@ -7,7 +7,9 @@ const comment = require('../comment');
 const parts = require('../parts');
 const agent = require('../../../issue-agent/lib/comment');
 const state = require('../../../issue-agent/lib/state');
+const { sectionOf, questionsOf } = require('../../../issue-agent/lib/boxes');
 const fake = require('../../../issue-agent/lib/test/fake');
+const readBoxes = require('../../../issue-agent/lib/test/read-boxes');
 
 const RUN = 'https://github.com/kubed-io/selenium-flow/actions/runs/7';
 const APP = { login: 'kubed-io[bot]', type: 'Bot' };
@@ -150,7 +152,7 @@ test('end with no part takes the spinner down and writes nothing', async () => {
 });
 
 // a PR's answer with line comments: one review, nothing else left in the thread
-async function answered({ lines, reviewRoute, input = {}, routes = {}, said = '**Verdict: changes requested**\n\nOne thing.' }) {
+async function answered({ lines, reviewRoute, boxes, questions, input = {}, routes = {}, said = '**Verdict: changes requested**\n\nOne thing.' }) {
   const t = thread();
   const reviews = [];
   const base = t.github;
@@ -184,6 +186,8 @@ async function answered({ lines, reviewRoute, input = {}, routes = {}, said = '*
   if (said) parts.addPart(dir, 'issue-agent', said);
   parts.addSeen(dir, { key: 'review-12', through: 't', id: '3' });
   if (lines) parts.addLines(dir, lines);
+  if (boxes) parts.addBoxes(dir, boxes);
+  if (questions) parts.addQuestions(dir, questions);
   const out = fake.core();
   await comment.end({ github, context, core: out, env: e });
   return { t, reviews, out, dir, calls: github.calls };
@@ -324,6 +328,104 @@ test('comments with no part are still an answer', async () => {
   assert.equal(out.outputs.review_id, '900');
 });
 
+const BOXES = sectionOf({ boxes: [
+  { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
+  { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
+  { kind: 'sub-issue', title: 'The reader', why: 'It merges on its own.', type: 'Feature' },
+  { kind: 'acceptance' },
+] });
+const TICKABLE = ['- [ ] Redis', '- [ ] A file', '- [ ] ✨ Feature: The reader — It merges on its own.', '- [ ] Approve this'];
+// under the boxes: only the run link and the seen markers
+const closes = (body) => body.includes(`\n\n${BOXES}\n\n<sub>[Run](${RUN})</sub>\n<!--`);
+
+test('the boxes come last: after every part, the append and the listed comments', async () => {
+  const t = thread();
+  const e = env({ INPUT_APPEND: 'Not committed.' });
+  const core = fake.core();
+  core.saveState = () => {};
+  await comment.start({ github: t.github, context, core, env: e });
+  const dir = parts.dirOf(e, 12);
+  parts.addBoxes(dir, BOXES);
+  parts.addPart(dir, 'issue-agent', 'Planned.');
+  parts.addSeen(dir, { key: 'plan', through: 't1', id: '1' });
+  await comment.end({ github: t.github, context, core: fake.core(), env: e });
+  assert.ok(t.comments[0].body.startsWith(`${state.TAG}\nPlanned.\n\nNot committed.\n\n${BOXES}\n\n<sub>[Run]`));
+  assert.deepEqual(state.readSeenFor(t.comments[0].body, 'plan'), { key: 'plan', through: 't1', id: '1' });
+
+  const off = await answered({ lines: { commit_id: 'abc', inline: [], outside: [OFF] }, boxes: BOXES });
+  assert.ok(off.t.comments[0].body.includes(`: Off it.\n\n${BOXES}\n\n<sub>[Run]`));
+});
+
+// a line comment whose own text is a task list, and a suggestion that is one
+const LISTY = { path: 'a.py', line: 15, body: 'Do these:\n- [ ] one\n- [x] two', suggestion: '- [ ] three' };
+const refused = () => Object.assign(new Error('Unprocessable'), { status: 422 });
+
+test('a review ends with the boxes: posted, posted again with every comment in its body, and as the comment when refused twice', async () => {
+  const lines = { commit_id: 'abc', inline: [ON], outside: [LISTY] };
+  const once = await answered({ lines, boxes: BOXES });
+  assert.ok(once.reviews[0].body.includes('**Outside the diff**'));
+  assert.deepEqual(once.t.comments, []);
+
+  let tries = 0;
+  const again = await answered({ lines, boxes: BOXES, reviewRoute: () => (tries++ === 0 ? refused() : { id: 901 }) });
+  assert.ok(again.reviews[0].body.includes('**Line comments**'));
+  assert.deepEqual(again.reviews[0].comments, []);
+
+  const never = await answered({ lines, boxes: BOXES, reviewRoute: refused });
+  assert.equal(never.reviews.length, 0);
+  assert.ok(never.t.comments[0].body.includes('**Line comments**'));
+
+  for (const body of [once.reviews[0].body, again.reviews[0].body, never.t.comments[0].body]) {
+    assert.ok(closes(body));
+    assert.deepEqual(readBoxes(body).lines, TICKABLE, 'no line of a listed comment is taken for a box');
+    assert.deepEqual(state.readSeenFor(body, 'review-12'), { key: 'review-12', through: 't', id: '3' });
+  }
+  assert.deepEqual(once.out.notices, [], 'nothing is left out, so nothing is warned of');
+});
+
+test('line comments from the input: the boxes close the review, and the comment when there is none', async () => {
+  const INPUT = { INPUT_REVIEW: review(ON, OFF), INPUT_REVIEW_SHA: 'abc' };
+  const posted = await answered({ input: INPUT, routes: PULL, boxes: BOXES });
+  assert.equal(posted.reviews.length, 1);
+  assert.ok(closes(posted.reviews[0].body));
+
+  const step = { path: 'a.py', line: 11, body: 'From the step.' };
+  const two = await answered({ lines: { commit_id: 'olderolder', inline: [step], outside: [] }, input: { INPUT_REVIEW: review(ON) }, routes: PULL, boxes: BOXES });
+  assert.ok(two.reviews[0].body.includes(`: From the step.\n\n${BOXES}\n`));
+
+  // an issue, or a pull request whose diff cannot be read
+  for (const routes of [{}, { 'pulls.get': PULL['pulls.get'] }]) {
+    const listed = await answered({ input: INPUT, routes, boxes: BOXES });
+    assert.equal(listed.reviews.length, 0);
+    assert.ok(listed.t.comments[0].body.includes(`: Off it.\n\n${BOXES}\n`));
+    assert.ok(closes(listed.t.comments[0].body));
+  }
+});
+
+const ASKED = questionsOf({ open_questions: [{ text: 'Which port?' }, { text: 'Does it need auth?', from: 14 }] });
+
+test('the open questions close the answer above the boxes, in a comment and in a review, however it is posted', async () => {
+  const lines = { commit_id: 'abc', inline: [ON], outside: [OFF] };
+  const asks = { boxes: BOXES, questions: ASKED };
+  const plain = await answered({ ...asks, input: { INPUT_APPEND: 'Not committed.' } });
+  assert.ok(plain.t.comments[0].body.includes(`One thing.\n\nNot committed.\n\n${ASKED}\n\n${BOXES}\n\n<sub>[Run]`));
+
+  const once = await answered({ ...asks, lines });
+  let tries = 0;
+  const again = await answered({ ...asks, lines, reviewRoute: () => (tries++ === 0 ? refused() : { id: 901 }) });
+  const never = await answered({ ...asks, lines, reviewRoute: refused });
+  const given = await answered({ ...asks, input: { INPUT_REVIEW: review(ON, OFF), INPUT_REVIEW_SHA: 'abc' }, routes: PULL });
+  const issue = await answered({ ...asks, input: { INPUT_REVIEW: review(ON, OFF) } });
+  assert.equal(never.reviews.length + issue.reviews.length, 0);
+  for (const body of [once.reviews[0].body, again.reviews[0].body, never.t.comments[0].body, given.reviews[0].body, issue.t.comments[0].body]) {
+    assert.ok(body.includes(`: Off it.\n\n${ASKED}\n\n${BOXES}\n\n<sub>[Run](${RUN})</sub>\n<!--`));
+    assert.deepEqual(readBoxes(body).lines, TICKABLE);
+  }
+
+  const alone = await answered({ questions: ASKED, lines });
+  assert.ok(alone.reviews[0].body.includes(`: Off it.\n\n${ASKED}\n\n<sub>[Run](${RUN})</sub>\n<!--`));
+});
+
 test('n8n moves it between the lookup and the edit: once more; with none left, a new comment', async () => {
   const t = thread();
   const e = env();
@@ -368,6 +470,24 @@ test('without comment/end, start\'s post turns the comment into the failure note
   parts.finalize(dir, 1);
   await assert.rejects(comment.end({ github: t.github, context, core: fake.core(), env: e }), /already written/);
   await assert.rejects(comment.end({ github: t.github, context, core: fake.core(), env: env({ INPUT_NUMBER: '13' }) }), /no comment\/start/);
+});
+
+test('the failure note keeps the open questions and the boxes of a turn that finished, last', async () => {
+  const t = thread();
+  const e = env();
+  const core = fake.core();
+  core.saveState = (k, v) => { e[`STATE_${k}`] = v; };
+  await comment.start({ github: t.github, context, core, env: e });
+  const dir = parts.dirOf(e, 12);
+  parts.addPart(dir, 'issue-agent', 'Planned.');
+  parts.addBoxes(dir, BOXES);
+  parts.addQuestions(dir, ASKED);
+  parts.addSeen(dir, { key: 'plan', through: 't1', id: '1' });
+  await comment.post({ github: t.github, context, core: fake.core(), env: e });
+  const { body } = t.comments[0];
+  assert.ok(body.startsWith(`${state.TAG}\nPlanned.\n\n⚠️ I didn't finish this one.`));
+  assert.ok(body.includes(`for what went wrong.\n\n${ASKED}\n\n${BOXES}\n`));
+  assert.deepEqual(state.readSeenFor(body, 'plan'), { key: 'plan', through: 't1', id: '1' });
 });
 
 test('post with no state (start never posted) does nothing', async () => {

@@ -8,6 +8,7 @@ const path = require('path');
 const state = require('../state');
 const thread = require('../thread');
 const comment = require('../comment');
+const { sectionOf, questionsOf } = require('../boxes');
 const parts = require('../../../comment/lib/parts');
 const fake = require('./fake');
 
@@ -79,4 +80,114 @@ test('the run ends saying where the comment is now: where n8n moved it, or comme
   assert.equal(core.outputs.comment_id, '21');
   assert.equal(core.notices.length, 1);
   for (const k of Object.keys(env)) delete process.env[k];
+});
+
+// the env of a turn that answered with this output
+function answered(over, output) {
+  const temp = tmp();
+  const file = path.join(temp, 's.json');
+  fs.writeFileSync(file, JSON.stringify({ reply: 'Planned.', output }));
+  return { RUNNER_TEMP: temp, NUMBER: '12', COMMENT_ID: '21', LIVE: 'false', REPLY: 'Planned.', HEADER: '', PROMPT: '', SESSION_KEY: 'issue-12', THROUGH: 't', THROUGH_ID: '20', RUN_URL: RUN, STRUCTURED_FILE: file, ...over };
+}
+
+async function comments(env, github = fake.github()) {
+  Object.assign(process.env, env);
+  const core = fake.core();
+  await comment.run({ github, context: fake.context({ runId: 7 }), core });
+  for (const k of Object.keys(env)) delete process.env[k];
+  return core;
+}
+
+const BOXES = [{ kind: 'acceptance' }];
+const SUB_ISSUES = [{ type: 'Feature', title: 'The reader', why: 'It merges on its own.' }];
+
+test('with comment/start the boxes are handed on beside the reply, not in it', async () => {
+  const env = answered({ MODE: 'part' }, { boxes: BOXES });
+  await comments(env);
+  const dir = parts.dirOf(env, 12);
+  assert.deepEqual(parts.partsOf(dir), ['Planned.']);
+  assert.equal(parts.boxesOf(dir), sectionOf({ boxes: BOXES }));
+});
+
+test('without comment/start the boxes close the reply, above the run link', async () => {
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, { boxes: [], sub_issues: SUB_ISSUES }), github);
+  const { body } = github.calls[0].params;
+  assert.ok(body.startsWith(`${state.TAG}\nPlanned.\n\n${sectionOf({ boxes: [], sub_issues: SUB_ISSUES })}\n\n<sub>[Run](${RUN})</sub>\n`));
+  assert.equal(body.split('The reader —').length, 2, 'drawn once');
+  assert.deepEqual(state.readSeenFor(body, 'issue-12'), { key: 'issue-12', through: 't', id: '20' });
+});
+
+test('an output with no boxes key leaves both ways as they were', async () => {
+  const env = answered({ MODE: 'part' }, { sub_issues: SUB_ISSUES });
+  await comments(env);
+  assert.deepEqual(fs.readdirSync(parts.dirOf(env, 12)).sort(), ['parts', 'seen.json']);
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, { sub_issues: SUB_ISSUES }), github);
+  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+test('an empty reply leaves no boxes', async () => {
+  const env = answered({ MODE: 'part', REPLY: ' ' }, { boxes: BOXES });
+  const core = await comments(env);
+  assert.deepEqual(core.failures, ['the agent wrote no reply']);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), '');
+});
+
+// what a task of the runner's catalogue returns: its own keys and the envelope's `status`,
+// `boxes` and `open_questions`, a sub-issue both in `sub_issues` and as its box
+const ENVELOPE = {
+  report: 'The spec is ready.',
+  sub_issues: SUB_ISSUES,
+  status: 'working',
+  boxes: [
+    { kind: 'acceptance' },
+    { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
+    { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
+    { kind: 'sub-issue', ...SUB_ISSUES[0] },
+    { kind: 'choice', question: 'Which extras?', answer: 'Metrics', pick_one: false },
+    { kind: 'choice', question: 'Which extras?', answer: 'Tracing', pick_one: false },
+  ],
+  open_questions: [{ text: 'Which port?' }],
+};
+const EXAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'agent-boxes.md'), 'utf8').trimEnd();
+
+test('a task output\'s envelope: every kind of box is drawn as the contract\'s example, either way', async () => {
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), EXAMPLE);
+
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
+  assert.ok(github.calls[0].params.body.includes(`\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+const ASKED = questionsOf(ENVELOPE);
+
+test('the open questions go with the boxes: beside the reply for comment/end, or above them in the reply\'s comment', async () => {
+  assert.equal(ASKED, '**Open questions** — answer in a reply\n\n- Which port?');
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  const dir = parts.dirOf(env, 12);
+  assert.deepEqual(parts.partsOf(dir), ['Planned.']);
+  assert.equal(parts.questionsOf(dir), ASKED);
+
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
+  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n${ASKED}\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+
+  const alone = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, { open_questions: ENVELOPE.open_questions }), alone);
+  assert.ok(alone.calls[0].params.body.includes(`Planned.\n\n${ASKED}\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+test('a turn with no open question takes an earlier turn\'s down; one without the key leaves them', async () => {
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  const dir = parts.dirOf(env, 12);
+  await comments({ ...env, STRUCTURED_FILE: answered({}, { commit_message: 'Build it' }).STRUCTURED_FILE });
+  assert.equal(parts.questionsOf(dir), ASKED);
+  await comments({ ...env, STRUCTURED_FILE: answered({}, { open_questions: [] }).STRUCTURED_FILE });
+  assert.equal(parts.questionsOf(dir), '');
+  assert.equal(parts.boxesOf(dir), EXAMPLE, 'the boxes are their own key\'s');
 });
