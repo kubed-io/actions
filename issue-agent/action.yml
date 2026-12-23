@@ -77,6 +77,13 @@ inputs:
     description: A session key. When session_key has no transcript yet and this one does, the new session starts as a fork of it.
     required: false
     default: ""
+  base:
+    description: >
+      The branch this turn's branch is to merge into, while it has no pull request to say so. On
+      a branch in conflict with its base the agent gets `conflict.md`; that needs a checkout with
+      its history (`fetch-depth: 0`).
+    required: false
+    default: ""
   trusted:
     description: Comma-separated user ids and bots (id or login) whose messages count; defaults to the runner's CLAUDE_OWNER_ID and CLAUDE_TRUSTED_BOTS.
     required: false
@@ -264,11 +271,12 @@ runs:
       SCRATCH_DIR: ${{ inputs.scratch_dir }}
       RESUMED: ${{ steps.setup.outputs.resumed }}
       COMMENT_ID: ${{ inputs.comment_id }}
+      BASE: ${{ inputs.base }}
     with:
       retries: 3
       github-token: ${{ inputs.github_token }}
       script: |
-        await require(`${process.env.GITHUB_ACTION_PATH}/lib/thread.js`).run({ github, context, core });
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/thread.js`).run({ github, context, core, exec });
 
   # the agent's folder as the last turn of this thread left it: the newest entry by prefix
   - name: Restore the Scratchpad

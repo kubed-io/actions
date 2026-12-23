@@ -5,22 +5,17 @@
 // sides, else to a merge of the two pushed to the PR's own wiki branch (a passage both changed
 // in conflict markers, for the agent), and the changelog's
 // conflict hunks keep the base's lines, then the PR's. Any other
-// conflict is the PR's agent's, and an agent's PR (head `prefix*`) is handed to it as the
-// `agent-code` dispatch (reason `conflict`), naming the paths. The merge commit is made
+// conflict is the PR's agent's, and an agent's PR (head `prefix*`) is handed to it by a
+// dispatch (`tell`), naming the paths. The merge commit is made
 // through the API as the App, so GitHub signs it, and the branch moves to it, never forced:
 // a branch that moved under it is retried by the next merge. A base that changed a workflow
 // file, which the App may not write, is a person's merge, and an agent's PR is told so once.
 
 const fs = require('fs');
 const path = require('path');
+const { git, unmerged, isLink, mergeTreeOf } = require('../../git/lib/merge');
 
 const IDENTITY = ['-c', 'user.name=pr-update', '-c', 'user.email=pr-update@users.noreply.github.com'];
-
-async function git(exec, root, args, { env, ok = false } = {}) {
-  const r = await exec.getExecOutput('git', ['-C', root, ...args], { silent: true, ignoreReturnCode: true, env });
-  if (r.exitCode && !ok) throw new Error(`git ${args[0]} failed: ${(r.stderr || r.stdout || '').trim() || `exit ${r.exitCode}`}`);
-  return { code: r.exitCode, out: r.stdout || '', err: r.stderr || '' };
-}
 
 // git reads config from GIT_CONFIG_COUNT/KEY_n/VALUE_n: an auth header that never shows in
 // a logged command line. The empty value first drops a header the checkout persisted, so
@@ -32,20 +27,6 @@ function authEnv(core, token, server = 'https://github.com') {
   return { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: key, GIT_CONFIG_VALUE_1: header };
 }
 
-// `git ls-files -u -z`: each conflicted path and its stages (1 the merge base, 2 ours, 3 theirs)
-function unmerged(out) {
-  const paths = new Map();
-  for (const rec of out.split('\0').filter(Boolean)) {
-    const m = /^(\d+) ([0-9a-f]+) (\d)\t([\s\S]*)$/.exec(rec);
-    if (!m) continue;
-    const [, mode, sha, stage, p] = m;
-    if (!paths.has(p)) paths.set(p, {});
-    paths.get(p)[stage] = { mode, sha };
-  }
-  return [...paths].map(([p, stages]) => ({ path: p, stages }));
-}
-
-const isLink = (s) => s[2]?.mode === '160000' && s[3]?.mode === '160000';
 const isText = (s) => [s[2], s[3]].every((x) => x && /^1006[0-9]{2}$/.test(x.mode));
 
 // each conflict hunk as theirs (the base's lines), then ours (the PR's) but for lines the
@@ -194,26 +175,6 @@ async function resolveLink({ exec, root, env, conflict, heads, branch, base }) {
   return holds ? { via: 'head' } : { via: 'merge', ...merged };
 }
 
-// `git merge-tree --write-tree --name-only -z`: the tree, the conflicted files, and whether
-// every conflict is a passage both changed (`CONFLICT (contents)`), which leaves markers in
-// the file; one deleted on a side, a binary, a rename does not
-function mergeTreeOf(out) {
-  const recs = out.split('\0');
-  const tree = (recs[0] || '').trim();
-  let i = 1;
-  const files = [];
-  while (i < recs.length && recs[i] !== '') files.push(recs[i++]);
-  let text = true;
-  for (i += 1; i < recs.length;) {
-    const count = Number(recs[i]);
-    if (!Number.isInteger(count) || recs[i] === '') break;
-    const type = recs[i + 1 + count];
-    if (type !== 'Auto-merging' && type !== 'CONFLICT (contents)') text = false;
-    i += count + 3;
-  }
-  return { tree, files, text };
-}
-
 // The two sides' wiki commits merged onto the PR's own wiki branch: git/commit puts a branch's
 // wiki commits there, never on the wiki's master (the public wiki, which only main's wiki.yml
 // publishes), so master no longer holds both sides. Changes to different passages merge as
@@ -301,7 +262,7 @@ function changes(out) {
 // extra approval (seen 2026-11-13 on selenium-flow#120). So the tree is rebuilt there on
 // the head's: a blob the base has is on GitHub already, any other (a changelog union, a
 // clean three-way merge) is sent; a pointer is just its commit. The branch then moves to
-// the commit, never forced. 'moved' when it moved meanwhile.
+// the commit, never forced. The commit's sha, or 'moved' when the branch moved meanwhile.
 async function signedMerge({ github, exec, root, env, owner, repo, base, branch, head, message }) {
   const tree = (await git(exec, root, ['write-tree'], { env })).out.trim();
   const headTree = (await git(exec, root, ['rev-parse', `${head}^{tree}`], { env })).out.trim();
@@ -332,7 +293,7 @@ async function signedMerge({ github, exec, root, env, owner, repo, base, branch,
     if (e.status === 422) return 'moved';
     throw e;
   }
-  return 'pushed';
+  return commit.sha;
 }
 
 // the merge commit's message: what was resolved
@@ -373,12 +334,44 @@ async function askPerson({ github, owner, repo, base, prefix, pr, workflows }) {
   return `${result} (asked)`;
 }
 
-// one PR: the result row for the summary
+// Who hears that an agent's PR needs something. `agent-code` is the old flow's: its route takes
+// any reason it does not know for a code turn, so it hears of a conflict and nothing else.
+// `branch-update` starts no workflow: it reaches n8n as the App's webhook, which hears every state.
+const OLD_EVENT = 'agent-code';
+const EVENTS = [OLD_EVENT, 'branch-update'];
+
+// one dispatch for an agent's PR; the row's note that it went, empty when none did
+async function tell({ github, owner, repo, event, prefix, pr, base, state, baseSha, headSha, paths = '', wiki = '' }) {
+  const old = event === OLD_EVENT;
+  if (!prefix || !pr.head.ref.startsWith(prefix) || (old && state !== 'conflict')) return '';
+  const said = old ? { pull_request: pr.number, reason: state, base, paths }
+    : { pull_request: pr.number, branch: pr.head.ref, base, base_sha: baseSha, head_sha: headSha, state, paths };
+  await github.rest.repos.createDispatchEvent({ owner, repo, event_type: event, client_payload: wiki ? { ...said, wiki } : said });
+  return ' (dispatched)';
+}
+
 // A live agent turn on a PR: its job checked the branch out and commits from that checkout,
 // so a merge here would move the branch under it, and its commit would be refused rather than
-// overwrite (selenium-flow #215 lost a task so). The PR is left alone, and the turn's own run
-// brings it up to date once the turn is over (agent-pr.yml's Up to Date job).
+// overwrite (selenium-flow #215 lost a task so). The PR is left alone: the old flow brings it up
+// to date once the turn is over (agent-pr.yml's Up to Date job), a new turn is told to itself.
+//
+// Only a job in progress is a turn. One waiting in its line has no checkout yet and takes the
+// branch as it finds it, so now is the time to merge, and it could not hear that it is behind.
 const AGENT_RUN = /\bAgent\b/;
+// agent.yml's run: `agent <repo>/<agent>-<n> turn <id> · <line>`, the turn id optional. An
+// agent's name never ends in -<digits>, so the last ones are the thread
+const TURN_RUN = /^agent [\w.-]+\/[a-z][a-z0-9-]*?-([1-9]\d*)(?: turn [A-Za-z0-9._:-]+)? · /i;
+// the runs that title themselves: any other's title is its commit's or its PR's, anyone's words
+const TITLED = ['repository_dispatch', 'workflow_dispatch'];
+
+// the issue or PR a run's job is a turn on: a new run's title names it, an old one's job ends
+// `… · #<n>`; null for any other run
+function threadOf(run, j) {
+  const titled = TITLED.includes(run.event) && TURN_RUN.exec(run.name || '');
+  if (titled) return titled[1];
+  return AGENT_RUN.test(run.name || '') ? /#(\d+)\s*$/.exec(j.name || '')?.[1] || null : null;
+}
+
 async function liveTurns({ github, core, owner, repo, self }) {
   let runs;
   try {
@@ -390,23 +383,21 @@ async function liveTurns({ github, core, owner, repo, self }) {
   }
   const jobs = [];
   for (const r of runs) {
-    if (String(r.id) === String(self) || !AGENT_RUN.test(r.name || '')) continue;
+    if (String(r.id) === String(self) || !(AGENT_RUN.test(r.name || '') || TURN_RUN.test(r.name || ''))) continue;
     const list = (await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: r.id, filter: 'latest', per_page: 100 })) || [];
-    for (const j of list) if (j.status === 'in_progress') jobs.push({ name: j.name || '', run: r.id });
+    for (const j of list) if (j.status === 'in_progress') jobs.push({ thread: threadOf(r, j), run: r.id });
   }
   return jobs;
 }
 
-// a turn's job names its thread, `… · #<n>`: the PR's number, or the issue its branch is for
+// a turn's thread is the PR's number, or the issue its branch is for
 function liveFor(live, pr) {
   const nums = [String(pr.number), ...(/^issue-(\d+)$/.exec(pr.head.ref) || []).slice(1)];
-  return live.find((j) => {
-    const m = /#(\d+)\s*$/.exec(j.name);
-    return m && nums.includes(m[1]);
-  });
+  return live.find((j) => nums.includes(j.thread));
 }
 
-async function updatePr({ github, core, exec, owner, repo, base, root, changelog, prefix, env, heads, state, pr, live = [] }) {
+// one PR: the result row for the summary
+async function updatePr({ github, core, exec, owner, repo, base, root, changelog, prefix, event, env, heads, state, pr, live = [] }) {
   const branch = pr.head.ref;
   const row = { number: pr.number, branch };
 
@@ -416,11 +407,19 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
 
   // a turn working on the branch: never merged under it
   const turn = liveFor(live, pr);
-  if (turn) return { ...row, result: `deferred: a live turn (run ${turn.run})` };
+  const deferred = turn && `a live turn (run ${turn.run})`;
+  if (turn && event === OLD_EVENT) return { ...row, result: `deferred: ${deferred}` };
+  const say = (what) => tell({ github, owner, repo, event, prefix, pr, base, baseSha: cmp.base_commit?.sha, headSha: pr.head.sha, ...what });
 
-  // a workflow the base changed: a person's merge (quick-mcp #32)
+  // a workflow the base changed: a person's merge (quick-mcp #32), a turn's no more than this
+  // run's. No comment asks for it under a live turn, which that merge would move the branch under
   const workflows = await workflowChanges({ github, owner, repo, base, head: pr.head.sha });
-  if (workflows.length) return { ...row, result: await askPerson({ github, owner, repo, base, prefix, pr, workflows }) };
+  if (workflows.length) {
+    const paths = workflows.map((w) => w.path).join(', ');
+    const result = turn ? `needs a person: ${paths}, after ${deferred}` : await askPerson({ github, owner, repo, base, prefix, pr, workflows });
+    return { ...row, result: `${result}${await say({ state: 'workflows', paths })}` };
+  }
+  if (turn) return { ...row, result: `deferred: ${deferred}${await say({ state: 'behind' })}` };
 
   // both sides changed the changelog: GitHub's own merge can't place the PR's entries in
   // [Unreleased], so the merge is made here (placeUnreleased)
@@ -463,6 +462,9 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
     throw new Error(`the merge failed: ${(merge.err || merge.out).trim() || `exit ${merge.code}`}`);
   }
 
+  // the base as it was merged here, which may be past the one compared above
+  const baseHead = async () => (await git(exec, root, ['rev-parse', `refs/remotes/origin/${base}`], { env })).out.trim();
+
   const links = [];
   let resolvedChangelog = '';
   const left = [];
@@ -485,12 +487,8 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
   left.sort();
   if (left.length) {
     await git(exec, root, ['merge', '--abort'], { env, ok: true });
-    const result = `needs its agent: ${left.join(', ')}`;
-    if (!prefix || !branch.startsWith(prefix)) return { ...row, result };
-    // the agent's one event interface; its route decides whether that is a turn
-    await github.rest.repos.createDispatchEvent({ owner, repo, event_type: 'agent-code',
-      client_payload: { pull_request: pr.number, reason: 'conflict', base, paths: left.join(', ') } });
-    return { ...row, result: `${result} (dispatched)` };
+    const paths = left.join(', ');
+    return { ...row, result: `needs its agent: ${paths}${await say({ state: 'conflict', baseSha: await baseHead(), headSha: head, paths })}` };
   }
 
   const message = messageOf({ base, branch, links, changelog: resolvedChangelog });
@@ -502,10 +500,9 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
   const pointer = wiki.length ? `pointer (wiki conflicts: ${wiki.join(', ')})` : 'pointer';
   const resolved = [...(links.length ? [pointer] : []), ...(resolvedChangelog ? ['changelog'] : [])];
   const result = resolved.length ? `merged & resolved: ${resolved.join(', ')}` : 'merged';
-  if (!wiki.length || !prefix || !branch.startsWith(prefix)) return { ...row, result };
-  await github.rest.repos.createDispatchEvent({ owner, repo, event_type: 'agent-code',
-    client_payload: { pull_request: pr.number, reason: 'conflict', base, paths: wiki.join(', '), wiki: wiki.join(', ') } });
-  return { ...row, result: `${result} (dispatched)` };
+  if (!wiki.length) return { ...row, result };
+  const paths = wiki.join(', ');
+  return { ...row, result: `${result}${await say({ state: 'conflict', baseSha: await baseHead(), headSha: done, paths, wiki: paths })}` };
 }
 
 // a family's branch (`issue-<P>`), the base of its sub-issues' PRs
@@ -518,7 +515,7 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
 // takes all of its own. `self` is this run, never a live turn of its own.
-async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', env = process.env, visited = new Set(), only = '', self = '', live = null }) {
+async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, env = process.env, visited = new Set(), only = '', self = '', live = null }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
   changelog = changelog.replace(/^\.\//, '');
@@ -533,7 +530,7 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
   for (const pr of mine) {
     let row;
     try {
-      row = await updatePr({ github, core, exec, owner, repo, base, root, changelog, prefix, env, heads, state, pr, live: live || [] });
+      row = await updatePr({ github, core, exec, owner, repo, base, root, changelog, prefix, event, env, heads, state, pr, live: live || [] });
     } catch (e) {
       row = { number: pr.number, branch: pr.head.ref, result: `failed: ${e.message.split('\n')[0]}` };
       core.warning(`#${pr.number}: ${e.message}`);
@@ -543,7 +540,7 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
   }
   for (const row of rows.slice()) {
     if (!moved(row) || !FAMILY.test(row.branch) || visited.has(row.branch)) continue;
-    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, env, visited, self, live });
+    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, env, visited, self, live });
     rows.push(...followed.map((r) => ({ ...r, base: r.base || row.branch })));
   }
   // the checkout back where the job had it
@@ -568,6 +565,8 @@ function table(base, rows) {
 async function run({ github, context, core, exec }) {
   const env = process.env;
   if (!env.TOKEN) throw new Error('no token: the App token was not minted');
+  const event = env.EVENT_TYPE || OLD_EVENT;
+  if (!EVENTS.includes(event)) throw new Error(`event-type is ${EVENTS.join(' or ')}, not ${event}: nothing listens for any other`);
   const { owner, repo } = context.repo;
   // one PR, its base read from it: a turn's own run, once the turn is over
   const only = (env.PULL_REQUEST || '').trim();
@@ -578,9 +577,9 @@ async function run({ github, context, core, exec }) {
   const top = await git(exec, env.GITHUB_WORKSPACE || process.cwd(), ['rev-parse', '--show-toplevel'], { ok: true });
   if (top.code) throw new Error('no checkout: run actions/checkout first');
   const gitEnv = { ...env, ...authEnv(core, env.TOKEN, env.GITHUB_SERVER_URL) };
-  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
+  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
   core.setOutput('results', JSON.stringify(rows));
   await core.summary.addRaw(summaryOf(base, rows)).write();
 }
 
-module.exports = { run, update, liveFor, placeUnreleased, unionHunks, unmerged, mergeTreeOf, changes, messageOf, table, summaryOf, authEnv };
+module.exports = { run, update, threadOf, placeUnreleased, unionHunks, unmerged, mergeTreeOf, changes, messageOf, table, summaryOf, authEnv };

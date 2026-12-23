@@ -12,6 +12,7 @@ const { wroteLast, lastEdit } = require('./trusted');
 const { list, gql } = require('./util');
 const commentParts = require('../../comment/lib/parts');
 const { diffFiles } = require('../../comment/lib/diff');
+const conflict = require('./conflict');
 
 // a deleted account arrives as `user: null`; it is a ghost, never trusted
 const GHOST = { login: 'ghost', id: null, type: 'User' };
@@ -135,22 +136,23 @@ function render(m, trust) {
   return `@${m.user.login} ${verb}:\n\n${text}`;
 }
 
-function note({ number, login, at, scratch, edited, fresh, dispatch }) {
+function note({ number, login, at, scratch, edited, fresh, dispatch, conflictWith }) {
   const parts = [];
   if (number) parts.push(`#${number}`);
   if (login) parts.push(`@${login}`);
   if (at) parts.push(hhmm(at));
   if (dispatch) parts.push('dispatch');
   if (number) parts.push(fresh ? `new session: the thread so far is in ${scratch}/context.md` : `earlier thread: ${scratch}/context.md`);
+  if (conflictWith) parts.push(`in conflict with ${conflict.code(conflictWith)}: ${scratch}/conflict.md`);
   if (edited.length) parts.push(`edited since: ${edited.map((m) => `${hhmm(m.at)} comment`).join(', ')}`);
   return `—\n${parts.join(' · ')}`;
 }
 
-function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, lead }) {
+function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, lead, conflictWith = '' }) {
   const edited = editedSince(messages, seen, trust);
   if (prompt && prompt.trim()) {
     return {
-      text: `${prompt.trim()}\n\n${note({ number, scratch, edited, fresh, dispatch: true })}`,
+      text: `${prompt.trim()}\n\n${note({ number, scratch, edited, fresh, dispatch: true, conflictWith })}`,
       through: seen?.through || '',
       id: seen?.id || '',
       before: messages,
@@ -163,7 +165,7 @@ function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, le
     const last = todo[todo.length - 1];
     const body = todo.map((m) => render(m, trust)).join('\n\n---\n\n');
     return {
-      text: `${lead.trim()}\n\n---\n\n${body}\n\n${note({ number, login: last.user.login, at: last.at, scratch, edited, fresh })}`,
+      text: `${lead.trim()}\n\n---\n\n${body}\n\n${note({ number, login: last.user.login, at: last.at, scratch, edited, fresh, conflictWith })}`,
       through: last.at,
       id: String(last.id),
       before: messages.filter((m) => m.at < todo[0].at),
@@ -172,7 +174,7 @@ function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, le
   if (lead && lead.trim()) nudge = lead;
   // an event with no words (a label, a push) still needs a turn: the workflow says what it means
   if (!todo.length && nudge && nudge.trim()) {
-    return { text: `${nudge.trim()}\n\n${note({ number, scratch, edited, fresh })}`, through: seen?.through || '', id: seen?.id || '', before: messages };
+    return { text: `${nudge.trim()}\n\n${note({ number, scratch, edited, fresh, conflictWith })}`, through: seen?.through || '', id: seen?.id || '', before: messages };
   }
   if (!todo.length) return null;
   const last = todo[todo.length - 1];
@@ -180,7 +182,7 @@ function turn({ messages, trust, seen, number, scratch, fresh, prompt, nudge, le
     ? render(todo[0], trust)
     : todo.map((m) => `**${hhmm(m.at)}**\n\n${render(m, trust)}`).join('\n\n---\n\n');
   return {
-    text: `${body}\n\n${note({ number, login: last.user.login, at: last.at, scratch, edited, fresh })}`,
+    text: `${body}\n\n${note({ number, login: last.user.login, at: last.at, scratch, edited, fresh, conflictWith })}`,
     through: last.at,
     id: String(last.id),
     before: messages.filter((m) => m.at < todo[0].at),
@@ -214,8 +216,8 @@ function labelsOf(issue) {
   return (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name)).join(', ') || '(none)';
 }
 
-function contextFile({ issue, before, omitted, trust }) {
-  const lines = [`# #${issue.number}: ${issue.title}`, '', `**Labels:** ${labelsOf(issue)}`, ''];
+function contextFile({ issue, before, omitted, trust, stands = '' }) {
+  const lines = [`# #${issue.number}: ${issue.title}`, '', `**Labels:** ${labelsOf(issue)}`, ...(stands ? [stands] : []), ''];
   if (omitted) lines.push(`_${omitted} messages from others omitted._`, '');
   for (const m of before) {
     lines.push(`## @${m.user.login} · ${m.at} · ${m.kind}`, '', m.kind === 'agent' ? strip(m.body) : request(m, trust), '');
@@ -223,12 +225,13 @@ function contextFile({ issue, before, omitted, trust }) {
   return `${lines.join('\n')}\n`;
 }
 
-function prFile(pr, files) {
+function prFile(pr, files, stands = '') {
   const specs = specLines(pr.body);
   return [
     `# Pull request #${pr.number}: ${pr.title}`,
     '',
     `**Head:** \`${pr.head.ref}\` → **base:** \`${pr.base.ref}\`${pr.draft ? ' (draft)' : ''}`,
+    ...(stands ? [stands] : []),
     `**Labels:** ${labelsOf(pr)}`,
     '',
     '## Specs',
@@ -285,7 +288,7 @@ function issuesFile(linked, trust) {
   return `${lines.join('\n')}\n`;
 }
 
-async function pullFiles(github, { owner, repo, number, trust, dir }) {
+async function pullFiles(github, { owner, repo, number, trust, dir, standing }) {
   const at = { owner, repo, pull_number: number, per_page: 100 };
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   const files = await github.paginate(github.rest.pulls.listFiles, at);
@@ -305,7 +308,8 @@ async function pullFiles(github, { owner, repo, number, trust, dir }) {
     const edited = (await github.graphql(gql('body-editor'), { owner, repo, number: n })).repository.issueOrPullRequest || {};
     linked.push({ issue, comments, editor: edited.editor || edited.author || null });
   }
-  fs.writeFileSync(path.join(dir, 'pr.md'), prFile(pr, files));
+  const stands = await standing(pr);
+  fs.writeFileSync(path.join(dir, 'pr.md'), prFile(pr, files, stands?.line));
   fs.writeFileSync(path.join(dir, 'reviews.md'), reviewsFile(reviews, node.reviewThreads.nodes, trust));
   fs.writeFileSync(path.join(dir, 'issues.md'), issuesFile(linked, trust));
   const diff = diffFiles(files);
@@ -313,7 +317,7 @@ async function pullFiles(github, { owner, repo, number, trust, dir }) {
   fs.writeFileSync(path.join(dir, 'diff.json'), JSON.stringify(diff.lineMap));
   // a fork's head is not ours to write
   const head = pr.head.repo?.full_name === `${owner}/${repo}` ? pr.head.ref : '';
-  return { reviews, head, sha: pr.head.sha, draft: !!pr.draft };
+  return { reviews, head, sha: pr.head.sha, draft: !!pr.draft, stands };
 }
 
 // prompt_when: always makes the event's prompt the turn; quiet, the default, makes it the
@@ -323,7 +327,7 @@ function prompts(env) {
   return env.PROMPT_WHEN === 'lead' ? { lead: env.PROMPT } : { nudge: env.PROMPT };
 }
 
-async function run({ github, context, core }) {
+async function run({ github, context, core, exec }) {
   const env = process.env;
   const { owner, repo } = context.repo;
   const trust = { ids: list(env.TRUSTED_IDS), bots: list(env.TRUSTED_BOTS) };
@@ -346,9 +350,12 @@ async function run({ github, context, core }) {
   if (pair) comments = comments.filter((c) => !(c.user?.type === 'Bot' && isAgent(c.body) && readPlaceholder(c.body)?.run_id === context.runId));
   let messages = [fromIssue(issue), ...comments.map(fromComment)];
   let pr = { head: '', sha: '', draft: false };
+  const standing = (of) => conflict.gather({ github, context, core, exec, root: env.GITHUB_WORKSPACE, dir, scratch, pr: of, base: env.BASE });
   if (issue.pull_request) {
-    pr = await pullFiles(github, { owner, repo, number, trust, dir });
+    pr = await pullFiles(github, { owner, repo, number, trust, dir, standing });
     messages.push(...pr.reviews);
+  } else {
+    pr.stands = await standing(null);
   }
   // the thread's own notes, for the agent to carry on from: believed as on a linked issue
   const own = readBlock(issue.body);
@@ -360,10 +367,10 @@ async function run({ github, context, core }) {
 
   let seen = lastSeen(messages, env.SESSION_KEY);
   if (pair) seen = pendingSeen(seen, pair, env.SESSION_KEY);
-  const t = turn({ messages, trust, seen, number, scratch, fresh: env.RESUMED !== 'true' && !!seen, ...prompts(env) });
+  const t = turn({ messages, trust, seen, number, scratch, fresh: env.RESUMED !== 'true' && !!seen, conflictWith: pr.stands?.conflict, ...prompts(env) });
   const shown = (t ? t.before : messages).filter((m) => m.kind === 'agent' || isOpening(m) || isTrusted(m.user, trust));
   const omitted = messages.filter((m) => m.kind !== 'agent' && !isOpening(m) && !isTrusted(m.user, trust)).length;
-  fs.writeFileSync(path.join(dir, 'context.md'), contextFile({ issue, before: shown, omitted, trust }));
+  fs.writeFileSync(path.join(dir, 'context.md'), contextFile({ issue, before: shown, omitted, trust, stands: issue.pull_request ? '' : pr.stands?.line }));
 
   core.setOutput('prompt', t ? t.text : '');
   core.setOutput('through', t ? t.through : '');
