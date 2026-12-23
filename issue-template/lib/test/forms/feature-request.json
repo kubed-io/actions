@@ -1,9 +1,6 @@
 {
   "name": "✨ Feature request",
   "description": "Suggest a new capability or an improvement.",
-  "labels": [
-    "enhancement"
-  ],
   "type": "Feature",
   "body": [
     {
