@@ -63,14 +63,17 @@ function split(comments, lineMap) {
   return { inline, outside };
 }
 
-// The PR's diff at a commit (its base...it), built as Gather builds it; at its head when no
-// commit is given. No line map when it cannot be read, an issue's included.
+// The PR's diff at a commit: its base...it, which needs `contents: read`. With no commit given,
+// the PR's own files at its head, which need only the pull request's permission. No line map
+// when it cannot be read, an issue's included.
 async function diffAt({ github, core, owner, repo, number, sha }) {
   let at = sha;
   try {
     const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
     at = sha || pr.head.sha;
-    return { sha: at, lineMap: diffFiles(await compareFiles(github, owner, repo, `${pr.base.ref}...${at}`)).lineMap };
+    const files = sha ? await compareFiles(github, owner, repo, `${pr.base.ref}...${sha}`)
+      : await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 });
+    return { sha: at, lineMap: diffFiles(files).lineMap };
   } catch (e) {
     core.warning(`the diff at ${at || `#${number}'s head`} could not be read (${e.message}); every comment goes in the body`);
     return { sha: at, lineMap: null };

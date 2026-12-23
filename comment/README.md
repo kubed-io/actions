@@ -108,6 +108,8 @@ to `review` from any task whose schema asks for them:
 `start_line` and `suggestion` are optional; a suggestion replaces the lines it is on. Lines are
 the new side's.
 
+- The token needs `pull-requests: write`, and with a `review_sha`, `contents: read` for the diff at
+  that commit.
 - Empty, `null` or no comments changes nothing, and reads no diff.
 - `comment/end` splits them by the PR's diff at `review_sha`. On an issue, or when the diff
   cannot be read, they are all listed in the body.

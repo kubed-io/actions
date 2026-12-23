@@ -22,6 +22,7 @@ function client(token, env = process.env) {
   };
   const pulls = {
     get: ({ owner, repo, pull_number }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}`),
+    listFiles: ({ owner, repo, pull_number, per_page = 30, page = 1 }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}/files?per_page=${per_page}&page=${page}`),
     createReview: ({ owner, repo, pull_number, ...review }) => call('POST', `/repos/${owner}/${repo}/pulls/${pull_number}/reviews`, review),
   };
   // a branch name in `basehead` may hold a slash

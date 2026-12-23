@@ -166,7 +166,7 @@ async function answered({ lines, reviewRoute, input = {}, routes = {}, said = '*
           reviews.push(params);
           return { data: out };
         }
-        if (name === 'pulls.get' || name === 'repos.compareCommitsWithBasehead') {
+        if (['pulls.get', 'pulls.listFiles', 'repos.compareCommitsWithBasehead'].includes(name)) {
           github.calls.push({ name, params });
           if (!routes[name]) throw fake.notFound();
           return { data: routes[name] };
@@ -248,16 +248,17 @@ test('only comments off the diff, or none: one comment, no review', async () => 
 });
 
 // a.py shows lines 10 to 13 on its new side, at any commit
+const SHOWN = [{ filename: 'a.py', status: 'modified', patch: '@@ -10,3 +10,4 @@\n ctx\n+new\n+more\n ctx2' }];
 const PULL = {
   'pulls.get': { base: { ref: 'main' }, head: { sha: 'headsha' } },
-  'repos.compareCommitsWithBasehead': { files: [{ filename: 'a.py', status: 'modified', patch: '@@ -10,3 +10,4 @@\n ctx\n+new\n+more\n ctx2' }] },
+  'pulls.listFiles': SHOWN,
+  'repos.compareCommitsWithBasehead': { files: SHOWN },
 };
 const review = (...comments) => JSON.stringify({ comments });
 
 test('comments from the input: split by the diff at review_sha, the PR\'s head without one, and one review', async () => {
   for (const [sha, commit] of [['abc', 'abc'], ['', 'headsha']]) {
-    const { t, reviews, out, calls } = await answered({ input: { INPUT_REVIEW: review(ON, OFF), INPUT_REVIEW_SHA: sha }, routes: PULL });
-    assert.equal(calls.find((c) => c.name === 'repos.compareCommitsWithBasehead').params.basehead, `main...${commit}`);
+    const { t, reviews, out } = await answered({ input: { INPUT_REVIEW: review(ON, OFF), INPUT_REVIEW_SHA: sha }, routes: PULL });
     assert.equal(reviews.length, 1);
     assert.equal(reviews[0].event, 'COMMENT');
     assert.equal(reviews[0].commit_id, commit);

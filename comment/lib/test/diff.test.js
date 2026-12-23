@@ -33,14 +33,20 @@ test('what is not a comment on a line is left out: no path, no line number, no w
 });
 
 const PR = { base: { ref: 'release/1' }, head: { sha: 'headsha' } };
-const FILES = { files: [{ filename: 'a.py', status: 'modified', patch: '@@ -1 +1,2 @@\n ctx\n+new' }] };
+const FILES = [{ filename: 'a.py', status: 'modified', patch: '@@ -1 +1,2 @@\n ctx\n+new' }];
 const at = (github, core, sha) => diff.diffAt({ github, core, owner: 'o', repo: 'r', number: 12, sha });
 
-test('the diff at a commit is the PR base to it; with none given, to the PR\'s head', async () => {
-  const github = fake.github({ 'pulls.get': PR, 'repos.compareCommitsWithBasehead': FILES });
+test('the diff at a commit is the PR\'s base to it', async () => {
+  const github = fake.github({ 'pulls.get': PR, 'repos.compareCommitsWithBasehead': { files: FILES } });
   assert.deepEqual(await at(github, fake.core(), 'abc'), { sha: 'abc', lineMap: { 'a.py': [1, 2] } });
+  assert.equal(github.calls[1].params.basehead, 'release/1...abc');
+});
+
+// a comparison needs `contents: read`, which a job that only comments has no other use for
+test('with no commit given it is the PR\'s own files, at its head', async () => {
+  const github = fake.github({ 'pulls.get': PR, 'pulls.listFiles': FILES });
   assert.deepEqual(await at(github, fake.core(), ''), { sha: 'headsha', lineMap: { 'a.py': [1, 2] } });
-  assert.deepEqual(github.calls.filter((c) => c.name.startsWith('repos.')).map((c) => c.params.basehead), ['release/1...abc', 'release/1...headsha']);
+  assert.deepEqual(github.calls.map((c) => c.name), ['pulls.get', 'pulls.listFiles']);
 });
 
 test('a diff that cannot be read is no map, and a warning', async () => {

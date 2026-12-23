@@ -33,12 +33,16 @@ test('outputs and state are delimited blocks in the runner\'s files', () => {
   assert.deepEqual(io.context({ GITHUB_REPOSITORY: 'kubed-io/redis', GITHUB_RUN_ID: '7' }), { repo: { owner: 'kubed-io', repo: 'redis' }, runId: 7 });
 });
 
-// the fakes answer any method, so only this sees one the client does not have
-test('comment/end posts a review through the client it is really given', async (t) => {
+// the fakes answer any method, so only these see one the client does not have
+const FILES = [{ filename: 'a.py', status: 'modified', patch: '@@ -1 +1,2 @@\n ctx\n+new' }];
+for (const [what, sha, diffRoute] of [
+  ['on the PR\'s head', '', 'GET /repos/o/r/pulls/12/files?per_page=100&page=1'],
+  ['on a commit', 'abc', 'GET /repos/o/r/compare/release%2F1...abc?per_page=100&page=1'],
+]) test(`comment/end posts a review ${what} through the client it is really given`, async (t) => {
   const seen = [];
   const routes = {
     'GET /repos/o/r/pulls/12': { base: { ref: 'release/1' }, head: { sha: 'headsha' } },
-    'GET /repos/o/r/compare/release%2F1...headsha?per_page=100&page=1': { files: [{ filename: 'a.py', status: 'modified', patch: '@@ -1 +1,2 @@\n ctx\n+new' }] },
+    [diffRoute]: diffRoute.includes('/compare/') ? { files: FILES } : FILES,
     'POST /repos/o/r/pulls/12/reviews': { id: 900 },
     'GET /repos/o/r/issues/12/comments?per_page=100&page=1': [],
     'DELETE /repos/o/r/issues/comments/5': null,
@@ -56,6 +60,7 @@ test('comment/end posts a review through the client it is really given', async (
     GITHUB_OUTPUT: path.join(dir, 'out'),
     INPUT_NUMBER: '12',
     INPUT_REVIEW: JSON.stringify({ comments: [{ path: 'a.py', line: 2, body: 'Name this.' }] }),
+    INPUT_REVIEW_SHA: sha,
   };
   parts.open(parts.dirOf(env, 12), { comment_id: 5, number: 12, run_url: 'https://run' });
   parts.addPart(parts.dirOf(env, 12), 'task', 'One thing.');
@@ -64,5 +69,5 @@ test('comment/end posts a review through the client it is really given', async (
   assert.deepEqual(seen.map((c) => c.key), Object.keys(routes));
   const { body, ...review } = seen[2].body;
   assert.ok(body.includes('One thing.'));
-  assert.deepEqual(review, { commit_id: 'headsha', event: 'COMMENT', comments: [{ path: 'a.py', line: 2, side: 'RIGHT', body: 'Name this.' }] });
+  assert.deepEqual(review, { commit_id: sha || 'headsha', event: 'COMMENT', comments: [{ path: 'a.py', line: 2, side: 'RIGHT', body: 'Name this.' }] });
 });

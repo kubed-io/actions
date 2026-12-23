@@ -30,7 +30,9 @@ inputs:
     required: false
     default: ""
   review_sha:
-    description: The commit the comments in `review` were made on (issue-agent's `reviewed_sha`); the PR's head when empty.
+    description: >
+      The commit the comments in `review` were made on (issue-agent's `reviewed_sha`), which
+      needs `contents: read` on the token; the PR's head when empty.
     required: false
     default: ""
 
