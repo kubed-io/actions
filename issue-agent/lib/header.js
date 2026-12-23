@@ -1,6 +1,6 @@
 // The reply's header: a template the workflow writes, filled after the run.
 //
-//   {{ output.plan_path }}       a field of the role's output, any depth
+//   {{ output.plan_path }}       a field of the schema's output, any depth
 //   {{ link:output.plan_path }}  a link to that file: its wiki page when it is in a wiki
 //                                submodule (GitHub cannot show a submodule's file by blob)
 //   {{ run_url }}                this run

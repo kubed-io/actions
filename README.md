@@ -11,7 +11,7 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [kubectl](kubectl/) | Runs a kubectl command, its stdout and stderr in files of their own for the steps after it |
 | [k8s-summary](k8s-summary/) | Kubernetes resources and their diffs in the step summary: manifests as accordions by kind, plan and diff output as a diff per resource, up and apply output counted |
 | [issue-agent](issue-agent/) | A Claude Code agent in an issue or PR as a real Claude Code session: its reply, its notes in the description, and on a PR its review comments. No git; it outputs its structured response for the steps after it |
-| [agent-run](agent-run/) | One agent role's turn on the claude runner, by the role's name and a prompt: the checkout, the thread's comment when there is a number, issue-agent with the role's settings and schema, the answer on a token minted after the turn. It routes nothing: the answer and the agent's address are its outputs |
+| [agent-output](agent-output/) | A turn's result, a failed turn's too: how it ended and the schema's part of its structured output, written as one JSON object to the hand-off file the runner names in `RUNNER_HANDOFF`; the action reaches no network and never fails the job |
 | [comment/start](comment/), [comment/end](comment/) | One answer for a job: the spinner first, every step's part, written once at the end, as a comment or, with line comments, one review with them under it; the failure note when the end never comes |
 | [git/branch](git/) | Makes a branch through the GitHub API, or finds it; optionally linked to an issue's Development panel |
 | [git/commit](git/) | Commits the checkout's changes to a branch through the API, so every commit is GitHub-signed; a wiki submodule's changes pushed with git first; a failed commit's changes kept, and a summary of what is not on the branch |
@@ -33,63 +33,67 @@ Reusable GitHub Actions for kubed-io repos, and the reusable workflows built on 
 | [release](release/) | Creates a repo's GitHub Release from the run's `release-assets-*` artifacts and `release-notes`: the house body with its Install section, prerelease from the tag, the summary on every run; `dry_run` skips only the release |
 | [renovate](renovate/) | Runs Renovate with the shared kubed-io config: kustomize, Helm generator and manifest image versions on the repo's Dependency Dashboard |
 
-### agent-run
+### An agent's turn
 
-One agent's turn in a repository's own `agent.yml`: n8n sends a `repository_dispatch` of type
-`agent` with the agent's name and a prompt, and the job runs it. `agent` names an agent role
-(see [The agent workflows](#the-agent-workflows)), and `output` picks the schema of the answer: a
-role's name, or inline JSON. With a `number` the answer is a comment on that issue or PR, and
-the agent's address is `<repository name>/<agent>-<number>`, in lower case.
+One job runs one turn. Its workflow's inputs give the agent's name, its `settings` and `schema`
+(each a path or inline JSON), the `prompt` and the `number`; the repository holds the App's key
+for [app-token](app-token/). The runner hands off what [agent-output](agent-output/) leaves in its
+hand-off file; a job that turns on issue-agent's `live_messages` also sets the channel's token.
 
 ```yaml
-name: Agent
-
-on:
-  repository_dispatch:
-    types:
-    - agent
-
-permissions: {}
-
 jobs:
   agent:
-    # n8n's dispatches: the sender is the kubed-io App's bot
-    if: github.event.action == 'agent' && github.event.sender.id == 235398881
     runs-on: claude
-    environment: claude
-    timeout-minutes: 120
     permissions:
       contents: read
       issues: read
       pull-requests: read
       id-token: write
-    # one line per agent: a task for a busy agent waits its turn
-    concurrency:
-      group: agent-${{ github.event.client_payload.concurrency }}
-      queue: max
     steps:
-    - uses: kubed-io/actions/agent-run@main
+    - uses: actions/checkout@v7
+    - id: app
+      uses: kubed-io/actions/app-token@main
       with:
-        agent: ${{ github.event.client_payload.agent }}
-        prompt: ${{ github.event.client_payload.prompt }}
-        number: ${{ github.event.client_payload.number }}
-        n8n_token: ${{ secrets.AGENT_FLOW_N8N_TOKEN }}
         project: ${{ vars.GCP_PROJECT }}
         workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+    - id: comment
+      uses: kubed-io/actions/comment/start@main
+      with:
+        github_token: ${{ steps.app.outputs.token }}
+        number: ${{ inputs.number }}
+    - id: run
+      uses: kubed-io/actions/issue-agent@main
+      with:
+        github_token: ${{ steps.app.outputs.token }}
+        number: ${{ inputs.number }}
+        comment_id: ${{ steps.comment.outputs.comment_id }}
+        settings: ${{ inputs.settings }}
+        schema: ${{ inputs.schema }}
+        prompt: ${{ inputs.prompt }}
+    # a turn can outlast the first token's hour
+    - id: fresh
+      uses: kubed-io/actions/app-token@main
+      with:
+        project: ${{ vars.GCP_PROJECT }}
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+    - uses: kubed-io/actions/comment/end@main
+      with:
+        github_token: ${{ steps.fresh.outputs.token }}
+        number: ${{ inputs.number }}
+        comment_id: ${{ steps.run.outputs.comment_id }}
+    - uses: kubed-io/actions/agent-output@main
+      if: always()
+      with:
+        agent: ${{ inputs.agent }}
+        number: ${{ inputs.number }}
+        conclusion: ${{ steps.run.outputs.conclusion }}
+        outcome: ${{ steps.run.outcome }}
+        session_id: ${{ steps.run.outputs.session_id }}
+        comment_id: ${{ steps.run.outputs.comment_id }}
+        structured_file: ${{ steps.run.outputs.structured_file }}
 ```
 
-An action cannot hold what is the job's, so the job must:
-
-- run on `claude`, whose runner group lists the workflow file;
-- grant `id-token: write`, for the App's token and the channel's token through Workload
-  Identity;
-- gate the sender by id in its `if`, and set its `concurrency` and `timeout-minutes`;
-- pass secrets as inputs: an action cannot read `secrets`.
-
-A job that runs such a workflow through `workflow_call` grants `id-token: write` and the read
-permissions too: a called workflow can only narrow the caller's permissions.
-
-A repository with a setup of its own checks out first, runs it, and passes `checkout: false`.
+The order is the caller's: each step is a tool that does one task, and the job holds the flow.
 
 ## Workflows
 
@@ -122,16 +126,17 @@ jobs:
 
 ### The agent workflows
 
-**Agents and roles.** An *agent* is one of the kubed-runner plugin's agent files in
-kubed-io/talent-show (`plugins/kubed-runner/agents/`): who it is and how it works. An *agent
-role* is a folder beside them in `plugins/kubed-runner/roles/` (`spec`, `spec-draft`, `plan`,
-`code`, `review`, `debug`, `renovate`): the `settings.json` a job runs the agent with, its tools
-(`permissions.allow` and `deny`) included, and the `schema.json` of what it answers. An agent can
-take on one or more roles, and two roles can share an agent with different settings and outputs:
-`spec-draft` is the spec agent on a turn that writes the spec, with `spec`'s schema. The claude
-runner sets `CLAUDE_ROLES` to the roles in its talent-show marketplace clone, and a job passes
-`${{ env.CLAUDE_ROLES }}/<role>/settings.json` and `schema.json` to issue-agent, which only takes
-paths.
+**Agents and settings.** These are the old workflows, to go when their callers go: they still
+find settings by a folder layout, which no action assumes. An agent's definition is one of the
+kubed-runner plugin's agent files in kubed-io/talent-show (`plugins/kubed-runner/agents/`): who
+it is and how it works. The agent collection is the folder beside them,
+`plugins/kubed-runner/roles/` (`spec`, `spec-draft`, `plan`, `code`, `review`, `debug`,
+`renovate`). Each of its folders holds a `settings.json`, which picks an agent definition and
+the tools a job runs it with (`permissions.allow` and `deny`), and may hold a `schema.json`, an
+output schema. The schema is a separate choice: two settings can share an agent definition, and
+a turn can answer to any schema, or none. The claude runner sets `CLAUDE_ROLES` to that folder
+in its talent-show marketplace clone, and each of these workflows hands issue-agent its agent's
+`settings.json` and `schema.json` from there, by path.
 
 Their jobs on the `claude` runner run for a `repository_dispatch` only, which always runs the
 caller on the default branch: the runner group lists these files, so no branch's caller reaches
@@ -175,9 +180,10 @@ n8n dispatches the first error on a head again (`reason: review-error`, `run_id`
 from that retry goes to the parent on a sub-issue PR, or to Dr K on the PR.
 
 agent-renovate.yml takes no inputs. Its dispatch is `{pull_request, reason, comment_id}`,
-`reason` being `opened`, `comment` (with the comment's id) or `updated`. Its role files are
-kubed-runner's `roles/renovate/` in talent-show, whose settings deny deploying, committing
-and merging, and give the automatic compact the agent's keep-list.
+`reason` being `opened`, `comment` (with the comment's id) or `updated`. Like the other old
+workflows', its settings and schema are kubed-runner's `roles/renovate/` in talent-show, whose
+settings deny deploying, committing and merging, and give the automatic compact the agent's
+keep-list.
 
 ### kubectl.yml inputs
 

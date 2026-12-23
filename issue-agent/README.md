@@ -24,8 +24,8 @@ steps after it decide what to commit (`git/commit`), branch (`git/branch`) or op
   uses: kubed-io/actions/issue-agent@main
   with:
     github_token: ${{ steps.app.outputs.token }}
-    agent: .issue/roles/claude/agents/plan.md
-    schema: .issue/roles/claude/agents/plan.schema.json
+    agent: .claude/agents/plan.md
+    schema: .github/plan.schema.json
     append_system_prompt: Plans go under docs/superpowers/plans/.
     header: "📄 [{{ output.plan_path }}]({{ link:output.plan_path }})"
     session_key: pr-${{ github.event.issue.number }}
@@ -39,12 +39,13 @@ The `agent` is a Claude Code agent file (frontmatter and body). It is loaded wit
 `--agents` from wherever the workflow put it, and its body replaces Claude Code's default
 system prompt. Then the action's contract and `append_system_prompt` are appended.
 
-On the claude runner, a role's agent comes from a plugin instead, and its `settings` say
-which (kubed-io/talent-show's `kubed-runner`). Each role's settings sit beside its schema:
+On the claude runner, the agent can come from a plugin instead, and the `settings` turn it on
+and name it (kubed-io/talent-show's `kubed-runner`). `settings` and `schema` are each a path or
+inline JSON, the caller's to give; here the calling workflow's own inputs carry them:
 
 ```yaml
-    settings: ${{ env.AGENT_ROLES }}/plan/settings.json   # turns kubed-runner on, agent kubed-runner:plan
-    schema: ${{ env.AGENT_ROLES }}/plan/schema.json
+    settings: ${{ inputs.settings }}   # say, kubed-runner on and its agent kubed-runner:plan
+    schema: ${{ inputs.schema }}
 ```
 
 The plugin brings the agent's MCP servers, and each agent's `tools` list is what it may use.
@@ -52,7 +53,7 @@ Leave `--strict-mcp-config` out of `claude_args`: it drops a plugin's servers.
 
 ## What the agent returns
 
-The action wraps the role's `schema` in its own:
+The action wraps the `schema` it is given in its own:
 
 | Field | | |
 |-------|-|-|
@@ -61,7 +62,7 @@ The action wraps the role's `schema` in its own:
 | `review` | `review: true`, on a PR | `comments[]`: `path`, `line` (and `start_line`), `body`, `suggestion`. |
 | `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
-| `output` | `schema` given | The role's own fields. |
+| `output` | `schema` given | The fields `schema` asks for. |
 
 Beside the turn, in `{scratch_dir}/`: `context.md`, `notes.md`, and on a PR `pr.md`,
 `reviews.md`, `issues.md` (each linked issue with its agent's notes) and `diff.md` (every
@@ -78,8 +79,8 @@ a public repository's artifacts are anyone's to download, its caches only its wo
 | `app_client_id`, `app_private_key` | `""` | The App's: the steps after the turn post on a token minted as it ends, for a turn past `github_token`'s hour |
 | `number` | the event's | For a run started off the thread |
 | `agent` | `""` | A Claude Code agent file, or a name Claude Code knows |
-| `schema` | `""` | The role's output schema, inline or a path; becomes `output` |
-| `settings` | `""` | Claude Code settings, inline or a path: a role's plugin and agent; merged with the live hooks |
+| `schema` | `""` | An output schema, inline JSON or a path, the caller's; becomes `output` |
+| `settings` | `""` | Claude Code settings, inline JSON or a path, the caller's: a plugin and its agent, say; merged with the live hooks |
 | `append_system_prompt` | `""` | This job's extras, inline or a path |
 | `prompt` | `""` | The event's turn, for an event with no words |
 | `prompt_when` | `quiet` | `quiet`: only when nothing new; `always`: every run, quoted above the reply |
@@ -152,7 +153,7 @@ caller uses comment/start.
 
 ## Outputs
 
-`structured` (the whole response, JSON), `output` (the role's part, JSON), `reply`,
+`structured` (the whole response, JSON), `output` (the part `schema` asks for, JSON), `reply`,
 `number`, `comment_id` (with comment/start, where its comment is now), `head_sha`, `reviewed_sha`, `session_id`, `conclusion`.
 `reviewed_sha` is the commit the line comments are on: the checkout's when the turn ended, past
 `head_sha` when a push was brought in during it, and then line comments are checked against

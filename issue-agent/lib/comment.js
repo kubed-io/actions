@@ -44,7 +44,7 @@ function failure({ prompt, runUrl, text }) {
   return `${TAG}\n${quote(prompt)}${said}⚠️ I didn't finish this one. [See the run](${runUrl}) for what went wrong.`;
 }
 
-// the workflow's template, filled from this run and the role's output
+// the workflow's template, filled from this run and the schema's output
 function headerOf(env) {
   const structured = env.STRUCTURED_FILE && fs.existsSync(env.STRUCTURED_FILE) ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {};
   return fillHeader(env.HEADER, {

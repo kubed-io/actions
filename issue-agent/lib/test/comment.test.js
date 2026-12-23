@@ -11,7 +11,7 @@ test('the reply is header, answer, run link and the seen marker', () => {
   assert.equal(body, `${state.TAG}\n📄 Plan · [plan.md](https://b/plan.md)\n\nDone.\n\n<sub>[Run](${RUN})</sub>\n${state.seenMarker({ key: 'issue-12', through: 't', id: '9' })}`);
 });
 
-test('the header template is filled from the run and the role\'s output', () => {
+test('the header template is filled from the run and the schema\'s output', () => {
   const fs = require('fs');
   const os = require('os');
   const path = require('path');

@@ -1,0 +1,72 @@
+name: Agent Output
+description: |
+  A turn's result, left for the runner to hand off: one JSON object in the file the runner names
+  in RUNNER_HANDOFF, with the agent, the issue or PR, the address, the conversation, the turn,
+  how the turn ended, its session and comment, and the schema's part of its structured output.
+  The runner hands the file off after the job; this action reaches no network. Run it under
+  `if: always()` after issue-agent, so a failed turn reports too. Without RUNNER_HANDOFF it
+  writes nothing, and it never fails the job.
+
+inputs:
+  agent:
+    description: The agent's name, as the process knows it.
+    required: true
+  number:
+    description: The issue or PR the turn was about; empty or 0 for none.
+    required: false
+    default: ""
+  address:
+    description: |
+      The agent's address. Empty: `<repository name>/<agent>[-<number>]`, in lower case.
+    required: false
+    default: ""
+  context:
+    description: The conversation the turn resumed.
+    required: false
+    default: ""
+  turn:
+    description: The turn's id, from the dispatch that started it; empty for none
+    required: false
+    default: ""
+  conclusion:
+    description: issue-agent's `conclusion`; empty when the turn never ran.
+    required: false
+    default: ""
+  outcome:
+    description: |
+      The issue-agent step's `outcome`: `success` with a `success` conclusion is a success,
+      `cancelled` is cancelled, anything else a failure.
+    required: true
+  session_id:
+    description: issue-agent's `session_id`.
+    required: false
+    default: ""
+  comment_id:
+    description: issue-agent's `comment_id`.
+    required: false
+    default: ""
+  structured_file:
+    description: issue-agent's `structured_file`, read for its `output` field.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+
+  - name: Write the Output
+    uses: actions/github-script@v9
+    env:
+      AGENT: ${{ inputs.agent }}
+      NUMBER: ${{ inputs.number }}
+      ADDRESS: ${{ inputs.address }}
+      CONTEXT: ${{ inputs.context }}
+      TURN: ${{ inputs.turn }}
+      CONCLUSION: ${{ inputs.conclusion }}
+      OUTCOME: ${{ inputs.outcome }}
+      SESSION_ID: ${{ inputs.session_id }}
+      COMMENT_ID: ${{ inputs.comment_id }}
+      STRUCTURED_FILE: ${{ inputs.structured_file }}
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/lib/output.js`).run({ context, core });
