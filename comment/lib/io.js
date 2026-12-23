@@ -1,5 +1,6 @@
 // What actions/github-script would hand a script, for a node action with no dependencies:
-// `github` as much of Octokit as comment.js uses, on fetch; `core` on the runner's files.
+// `github` as much of Octokit as comment.js and what it calls use, on fetch; `core` on the
+// runner's files.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -19,6 +20,15 @@ function client(token, env = process.env) {
     deleteComment: (p) => call('DELETE', `${at(p)}/comments/${p.comment_id}`),
     listComments: (p) => call('GET', `${at(p)}/${p.issue_number}/comments?per_page=${p.per_page || 30}&page=${p.page || 1}`),
   };
+  const pulls = {
+    get: ({ owner, repo, pull_number }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}`),
+    listFiles: ({ owner, repo, pull_number, per_page = 30, page = 1 }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}/files?per_page=${per_page}&page=${page}`),
+    createReview: ({ owner, repo, pull_number, ...review }) => call('POST', `/repos/${owner}/${repo}/pulls/${pull_number}/reviews`, review),
+  };
+  // a branch name in `basehead` may hold a slash
+  const repos = {
+    compareCommitsWithBasehead: ({ owner, repo, basehead, per_page = 30, page = 1 }) => call('GET', `/repos/${owner}/${repo}/compare/${encodeURIComponent(basehead)}?per_page=${per_page}&page=${page}`),
+  };
   async function paginate(fn, params) {
     const all = [];
     for (let page = 1; ; page += 1) {
@@ -27,7 +37,7 @@ function client(token, env = process.env) {
       if (data.length < (params.per_page || 30)) return all;
     }
   }
-  return { rest: { issues }, paginate };
+  return { rest: { issues, pulls, repos }, paginate };
 }
 
 // GITHUB_OUTPUT and GITHUB_STATE take `name<<delimiter` blocks, so a value may hold anything

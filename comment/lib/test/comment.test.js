@@ -150,7 +150,7 @@ test('end with no part takes the spinner down and writes nothing', async () => {
 });
 
 // a PR's answer with line comments: one review, nothing else left in the thread
-async function answered({ lines, reviewRoute }) {
+async function answered({ lines, reviewRoute, input = {}, routes = {}, said = '**Verdict: changes requested**\n\nOne thing.' }) {
   const t = thread();
   const reviews = [];
   const base = t.github;
@@ -166,17 +166,22 @@ async function answered({ lines, reviewRoute }) {
           reviews.push(params);
           return { data: out };
         }
+        if (['pulls.get', 'pulls.listFiles', 'repos.compareCommitsWithBasehead'].includes(name)) {
+          github.calls.push({ name, params });
+          if (!routes[name]) throw fake.notFound();
+          return { data: routes[name] };
+        }
         return base.rest[ns][method](params);
       },
     }),
   });
   github.paginate = base.paginate;
-  const e = env();
+  const e = env(input);
   const core = fake.core();
   core.saveState = () => {};
   await comment.start({ github, context, core, env: e });
   const dir = parts.dirOf(e, 12);
-  parts.addPart(dir, 'issue-agent', '**Verdict: changes requested**\n\nOne thing.');
+  if (said) parts.addPart(dir, 'issue-agent', said);
   parts.addSeen(dir, { key: 'review-12', through: 't', id: '3' });
   if (lines) parts.addLines(dir, lines);
   const out = fake.core();
@@ -240,6 +245,83 @@ test('only comments off the diff, or none: one comment, no review', async () => 
   assert.equal(none.t.comments.length, 1);
   assert.ok(!none.t.comments[0].body.includes('**Outside the diff**'));
   assert.equal(none.out.outputs.review_id, '');
+});
+
+// a.py shows lines 10 to 13 on its new side, at any commit
+const SHOWN = [{ filename: 'a.py', status: 'modified', patch: '@@ -10,3 +10,4 @@\n ctx\n+new\n+more\n ctx2' }];
+const PULL = {
+  'pulls.get': { base: { ref: 'main' }, head: { sha: 'headsha' } },
+  'pulls.listFiles': SHOWN,
+  'repos.compareCommitsWithBasehead': { files: SHOWN },
+};
+const review = (...comments) => JSON.stringify({ comments });
+
+test('comments from the input: split by the diff at review_sha, the PR\'s head without one, and one review', async () => {
+  for (const [sha, commit] of [['abc', 'abc'], ['', 'headsha']]) {
+    const { t, reviews, out } = await answered({ input: { INPUT_REVIEW: review(ON, OFF), INPUT_REVIEW_SHA: sha }, routes: PULL });
+    assert.equal(reviews.length, 1);
+    assert.equal(reviews[0].event, 'COMMENT');
+    assert.equal(reviews[0].commit_id, commit);
+    assert.deepEqual(reviews[0].comments, [{ path: 'a.py', line: 12, side: 'RIGHT', body: 'Name this.\n\n```suggestion\ntotal = 0\n```' }]);
+    assert.ok(reviews[0].body.includes('One thing.\n\n**Outside the diff**\n\n- **`a.py:15`**: Off it.'));
+    assert.deepEqual(t.comments, []);
+    assert.equal(out.outputs.review_id, '900');
+  }
+});
+
+test('an input with no comments reads no diff and changes nothing', async () => {
+  const lines = { commit_id: 'abc', inline: [ON], outside: [OFF] };
+  const was = [await answered({ lines }), await answered({})];
+  for (const text of ['', 'null', '{}', '{"comments":[]}']) {
+    const now = [await answered({ lines, input: { INPUT_REVIEW: text } }), await answered({ input: { INPUT_REVIEW: text } })];
+    now.forEach((n, i) => {
+      assert.deepEqual(n.calls, was[i].calls);
+      assert.deepEqual(n.reviews, was[i].reviews);
+      assert.deepEqual(n.t.comments, was[i].t.comments);
+      assert.deepEqual(n.out.notices, []);
+    });
+  }
+});
+
+test('input that is not JSON: a warning, and the answer as it would have been', async () => {
+  const { t, reviews, out } = await answered({ input: { INPUT_REVIEW: '{"comments": [' }, routes: PULL });
+  assert.equal(reviews.length, 0);
+  assert.equal(t.comments.length, 1);
+  assert.ok(t.comments[0].body.includes('One thing.'));
+  assert.equal(out.notices.length, 1);
+});
+
+test('comments on an issue, or on a diff that cannot be read: all listed in the one comment', async () => {
+  for (const routes of [{}, { 'pulls.get': PULL['pulls.get'] }]) {
+    const { t, reviews } = await answered({ input: { INPUT_REVIEW: review(ON, OFF) }, routes });
+    assert.equal(reviews.length, 0);
+    assert.equal(t.comments.length, 1);
+    assert.ok(t.comments[0].body.includes('One thing.\n\n**Line comments**\n\n- **`a.py:12`**: Name this.'));
+    assert.ok(t.comments[0].body.includes('- **`a.py:15`**: Off it.'));
+  }
+});
+
+test('comments from the input and from a step: one review on their commit', async () => {
+  const step = { path: 'a.py', line: 11, body: 'From the step.' };
+  const { reviews } = await answered({ lines: { commit_id: 'abc', inline: [step], outside: [] }, input: { INPUT_REVIEW: review(ON), INPUT_REVIEW_SHA: 'abc' }, routes: PULL });
+  assert.equal(reviews.length, 1);
+  assert.deepEqual(reviews[0].comments.map((c) => c.line), [11, 12]);
+});
+
+test('on two commits: one review on the input\'s, the step\'s comments listed and never moved to it', async () => {
+  const step = { path: 'a.py', line: 11, body: 'From the step.' };
+  const { t, reviews } = await answered({ lines: { commit_id: 'olderolder', inline: [step], outside: [] }, input: { INPUT_REVIEW: review(ON) }, routes: PULL });
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].commit_id, 'headsha');
+  assert.deepEqual(reviews[0].comments.map((c) => c.line), [12]);
+  assert.ok(reviews[0].body.includes('**Line comments on olderol**\n\n- **`a.py:11`**: From the step.'));
+  assert.deepEqual(t.comments, []);
+});
+
+test('comments with no part are still an answer', async () => {
+  const { reviews, out } = await answered({ said: '', input: { INPUT_REVIEW: review(ON) }, routes: PULL });
+  assert.equal(reviews.length, 1);
+  assert.equal(out.outputs.review_id, '900');
 });
 
 test('n8n moves it between the lookup and the edit: once more; with none left, a new comment', async () => {
