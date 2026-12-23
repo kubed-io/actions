@@ -66,10 +66,36 @@ The action wraps the `schema` it is given in its own:
 
 Beside the turn, in `{scratch_dir}/`: `context.md`, `notes.md`, and on a PR `pr.md`,
 `reviews.md`, `issues.md` (each linked issue with its agent's notes) and `diff.md` (every
-new-side line numbered). And `scratch/`, the agent's own: what it leaves there is there next
+new-side line numbered). On a branch in conflict with its base, `conflict.md` (see
+[A branch in conflict](#a-branch-in-conflict)). And `scratch/`, the agent's own: what it leaves there is there next
 turn of the same issue or PR, kept in the repository's Actions cache (restored from the newest
 `agent-scratch-<owner>-<repo>-<number>-` entry, saved even when the turn fails). Not artifacts:
 a public repository's artifacts are anyone's to download, its caches only its workflows'.
+
+## A branch in conflict
+
+Before the turn, the branch the checkout is on is compared with its base: its pull request's, or
+the `base` input's while it has none. `pr.md`, or `context.md` on an issue's turn, gets one line:
+
+- **up to date**, or **behind by N commits, merges clean**: nothing more.
+- **in conflict**: `conflict.md` too, which the turn's last line names, so the agent starts out
+  knowing.
+
+`conflict.md` has the base and its commit, then for each file:
+
+- what kind of conflict it is: changed or added by both sides, deleted on one, or a submodule
+  pointer, with the submodule's own files when both its commits are in the checkout;
+- the conflicting hunks from both sides;
+- the base's commits that touched it, and the pull requests their headlines name.
+
+It ends with how to resolve it: a merge left uncommitted, which [git/commit](../git/) makes a
+merge commit. When the base also changed workflow files, which the App may not write, it says a
+person must merge. It is bounded, and says what it cut. The repository's text in it is fenced, as
+data.
+
+It needs the history, so give `actions/checkout` `fetch-depth: 0`. It is worked out by
+`git merge-tree`, which leaves the checkout as it is. On a shallow checkout, or when anything
+goes wrong, a line in the log says so and the turn goes on without it.
 
 ## Inputs
 
@@ -87,6 +113,7 @@ a public repository's artifacts are anyone's to download, its caches only its wo
 | `header` | `""` | Template above the reply: `{{ output.<field> }}`, `{{ link:output.<field> }}` (the file's wiki page when it is in a wiki submodule, else its blob), `{{ run_url }}`, `{{ session_id }}`, `{{ number }}`, `{{ blob }}`. A header with output fields, none of them given, is left off |
 | `review`, `threads` | `false`, `true` | The PR fields the agent gets |
 | `session_key` | `""` | Resumable session |
+| `base` | `""` | The branch this turn's branch merges into, while it has no pull request; see [A branch in conflict](#a-branch-in-conflict) |
 | `trusted` | the runner's `CLAUDE_OWNER_ID`, `CLAUDE_TRUSTED_BOTS` | Ids and bots whose messages count |
 | `opt_in_label`, `max_runs` | `""`, `0` | The gate |
 | `mcp` | `""` | Inline JSON or a file; `${VAR}` from env |
