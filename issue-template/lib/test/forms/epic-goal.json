@@ -1,0 +1,59 @@
+{
+  "name": "🎯 Epic",
+  "description": "Set a goal too large for one change, to be delivered through sub-issues.",
+  "type": "Epic",
+  "body": [
+    {
+      "type": "markdown",
+      "attributes": {
+        "value": "An epic is a goal that takes several changes. Say what should be true at the end and\nwhere its edges are. Once Dr K adds `agent`, the agent works out the design with him\nhere and proposes the sub-issues that deliver it.\n"
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "goal",
+      "attributes": {
+        "label": "Goal",
+        "description": "What should be true when this is done, and why it matters. One or two short paragraphs."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "scope",
+      "attributes": {
+        "label": "In and out of scope",
+        "description": "What this epic covers, and what it leaves for later or for another issue.",
+        "placeholder": "In: ...\nOut: ...\n"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "done",
+      "attributes": {
+        "label": "How do we know it is done?",
+        "description": "What can be checked once every sub-issue has merged.",
+        "placeholder": "- [ ] ...\n- [ ] ...\n"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "context",
+      "attributes": {
+        "label": "Context & pointers",
+        "description": "Relevant repositories, files, constraints and links."
+      },
+      "validations": {
+        "required": false
+      }
+    }
+  ]
+}

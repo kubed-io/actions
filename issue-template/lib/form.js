@@ -2,6 +2,10 @@
 // output, and an item filled against one as the issue GitHub would file from the form. An issue
 // type's pinned fields (Priority, Target date) are filled beside the form's own, and filed as
 // GitHub's issue fields.
+//
+// What can be filed is one flat list of names. `<type>` (`task`) is the type's base, which no
+// file gives: a title, a free description and the type's fields. `<type>:<kind>` (`task:code`) is
+// one form of that type: its questions in place of the description.
 
 // a field's key: its id, or its label as GitHub would slug it when it has none
 const keyOf = (f) => f.id || String(f.attributes?.label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -44,6 +48,8 @@ const TYPES_QUERY = `query($owner: String!, $name: String!) {
     issueTypes(first: 50) {
       nodes {
         name
+        description
+        isEnabled
         pinnedFields {
           __typename
           ... on IssueFieldCommon { name description fullDatabaseId }
@@ -56,6 +62,12 @@ const TYPES_QUERY = `query($owner: String!, $name: String!) {
 
 const FIELD_KINDS = { IssueFieldSingleSelect: 'select', IssueFieldDate: 'date', IssueFieldText: 'text', IssueFieldNumber: 'number' };
 
+// The fields the flow writes itself, by slug: an agent neither sees nor fills them
+const FLOW_FIELDS = ['stage'];
+
+// a type's or a file's name as part of a name: lower case, a dash for anything else
+const slug = (s) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 // The fields pinned to `type`, from GitHub's {data, errors} for TYPES_QUERY, and `why` some could
 // not be read, empty when all were. A field of any other kind is left out.
 function pinnedTo(type, answer) {
@@ -67,7 +79,7 @@ function pinnedTo(type, answer) {
   if (!found) return { pinned: [], why: said || `there is no issue type ${type}` };
   const got = found.pinnedFields;
   const all = Array.isArray(got) && got.every(Boolean);
-  const pinned = (got || []).filter((f) => FIELD_KINDS[f?.__typename]).map((f) => {
+  const pinned = (got || []).filter((f) => FIELD_KINDS[f?.__typename] && !FLOW_FIELDS.includes(slug(f.name))).map((f) => {
     const kind = FIELD_KINDS[f.__typename];
     return { name: f.name, id: Number(f.fullDatabaseId), kind, description: f.description || '', ...(kind === 'select' ? { options: (f.options || []).map((o) => o.name) } : {}) };
   }).filter((f) => f.kind !== 'select' || f.options.length);
@@ -127,6 +139,71 @@ function toSchema(form, pinned = []) {
   return { type: 'object', title: form.name, ...(form.description ? { description: form.description } : {}), properties, required, additionalProperties: false };
 }
 
+// The issue types of GitHub's {data, errors} for TYPES_QUERY that an issue can have, each a name
+// and a description; none when they could not be read
+function typesOf(answer) {
+  const nodes = answer?.data?.repository?.issueTypes?.nodes;
+  return (Array.isArray(nodes) ? nodes : []).filter((t) => t?.name && t.isEnabled !== false).map((t) => ({ name: String(t.name), description: t.description || '' }));
+}
+
+// The name a form is filed under: its type, then its file stem without the type in front
+// (`task-code.yml` of type Task is `task:code`). The form's own `type:` decides, so a file not
+// named for its type keeps its whole stem (`task:agent-task`). A form with no type has no name.
+function nameOf({ file, form }) {
+  const type = slug(form?.type);
+  if (!type) return '';
+  const stem = slug(String(file).replace(/\.ya?ml$/i, ''));
+  return `${type}:${stem.startsWith(`${type}-`) ? stem.slice(type.length + 1) : stem}`;
+}
+
+// A type's base as a form: no file, and one question, whose answer is the whole body
+function baseForm(type) {
+  return {
+    name: type.name,
+    ...(type.description ? { description: type.description } : {}),
+    type: type.name,
+    free: true,
+    body: [{
+      type: 'textarea',
+      id: 'description',
+      attributes: { label: 'Description', description: "The issue's body, in GitHub-flavoured markdown: what it is about, and what done looks like." },
+      validations: { required: true },
+    }],
+  };
+}
+
+// Every name an issue can be filed under, with its line of description and its form: each type's
+// base, then its kinds by name. The types are GitHub's, in its order, then any that only a form
+// names. Of two files that come to one name, the first by file name is it.
+function names(forms, answer) {
+  const sorted = [...forms].filter((f) => nameOf(f)).sort((x, y) => String(x.file).localeCompare(String(y.file)));
+  const types = typesOf(answer);
+  for (const f of sorted) {
+    if (!types.some((t) => slug(t.name) === slug(f.form.type))) types.push({ name: String(f.form.type), description: '' });
+  }
+  const out = [];
+  for (const t of types) {
+    out.push({ name: slug(t.name), type: t.name, kind: '', file: '', description: t.description, form: baseForm(t) });
+    const kinds = sorted.filter((f) => slug(f.form.type) === slug(t.name))
+      .map((f) => ({ name: nameOf(f), type: t.name, kind: nameOf(f).slice(slug(t.name).length + 1), file: String(f.file).replace(/\.ya?ml$/i, ''), description: f.form.description || f.form.name || '', form: f.form }))
+      .filter((k, i, all) => all.findIndex((o) => o.name === k.name) === i)
+      .sort((x, y) => x.name.localeCompare(y.name));
+    out.push(...kinds);
+  }
+  return out;
+}
+
+// The entry of `names` for a name, in any case; null when there is none
+function named(forms, answer, name) {
+  const asked = String(name ?? '').trim().toLowerCase();
+  return (asked && names(forms, answer).find((n) => n.name === asked)) || null;
+}
+
+// what a caller is told when `named` finds nothing: the names there are
+function noName(list, name) {
+  return `no issue form named ${name}; the names are: ${list.map((n) => n.name).join(', ')}`;
+}
+
 // The forms whose `type:` is one of `types`, one per type: the first by file name
 function byType(forms, types) {
   const out = {};
@@ -174,11 +251,13 @@ function catalog(forms, types) {
 }
 
 // An item filled against a form, as GitHub files the submitted form: the title prefix, then
-// `### <label>` and the value for each field, in the form's order
+// `### <label>` and the value for each field, in the form's order. A base's one answer is the
+// body itself, under no heading.
 function toIssue(form, item) {
   const prefix = form.title || '';
   const parts = [];
-  for (const f of form.body || []) {
+  if (form.free) parts.push(String(item[keyOf(form.body[0])] ?? '').trim());
+  for (const f of form.free ? [] : form.body || []) {
     if (f.type === 'markdown') continue;
     const a = f.attributes || {};
     const v = item[keyOf(f)];
@@ -198,4 +277,4 @@ function toIssue(form, item) {
   return { title: `${prefix}${item.title || ''}`, body: parts.join('\n\n'), labels, type: form.type || '' };
 }
 
-module.exports = { keyOf, fields, TYPES_QUERY, FIELD_KINDS, pinnedTo, fieldKeys, pinnedSchema, fieldValues, toSchema, byType, pick, catalog, toIssue };
+module.exports = { keyOf, fields, TYPES_QUERY, FIELD_KINDS, FLOW_FIELDS, slug, pinnedTo, fieldKeys, pinnedSchema, fieldValues, toSchema, typesOf, nameOf, baseForm, names, named, noName, byType, pick, catalog, toIssue };

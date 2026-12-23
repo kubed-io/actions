@@ -10,7 +10,7 @@ const FORMS = fs.readdirSync(DIR).map((n) => ({ file: n.replace(/\.json$/, ''), 
 const get = (file) => FORMS.find((f) => f.file === file).form;
 
 test('a form is a schema: a title, a property per field, its required ones', () => {
-  const s = form.toSchema(get('bug'));
+  const s = form.toSchema(get('bug-report'));
   assert.equal(s.title, '🐛 Bug');
   assert.deepEqual(Object.keys(s.properties), ['title', 'what-happened', 'expected', 'steps', 'scope', 'logs', 'context']);
   assert.deepEqual(s.required, ['title', 'what-happened', 'expected', 'steps']);
@@ -20,13 +20,13 @@ test('a form is a schema: a title, a property per field, its required ones', () 
 });
 
 test("markdown and an attestation (every option required) are not the agent's to fill", () => {
-  const keys = Object.keys(form.toSchema(get('feature')).properties);
+  const keys = Object.keys(form.toSchema(get('feature-request')).properties);
   assert.ok(!keys.includes('search'));
   assert.deepEqual(keys, ['title', 'problem', 'solution', 'alternatives', 'context']);
 });
 
 test('a placeholder is an example, never a default', () => {
-  const p = form.toSchema(get('bug')).properties.scope;
+  const p = form.toSchema(get('bug-report')).properties.scope;
   assert.deepEqual(p.examples, ['e.g. apps/postgresql (data namespace), image kubed/postgresql:vX.Y.Z']);
   assert.equal(p.default, undefined);
 });
@@ -49,11 +49,11 @@ test('a dropdown is its options, an array when multiple; checkboxes one boolean 
 });
 
 test('by type: the form whose type: it is; by template: the file stem', () => {
-  assert.equal(form.pick(FORMS, { type: 'Bug' }).file, 'bug');
-  assert.equal(form.pick(FORMS, { type: 'Feature' }).file, 'feature');
-  // two Task forms: the first by file name
-  assert.equal(form.pick(FORMS, { type: 'Task' }).file, 'agent-task');
-  assert.equal(form.pick(FORMS, { template: 'make-workflow' }).file, 'make-workflow');
+  assert.equal(form.pick(FORMS, { type: 'Bug' }).file, 'bug-report');
+  assert.equal(form.pick(FORMS, { type: 'Feature' }).file, 'feature-request');
+  // three Task forms: the first by file name
+  assert.equal(form.pick(FORMS, { type: 'Task' }).file, 'task-code');
+  assert.equal(form.pick(FORMS, { template: 'task-workflow' }).file, 'task-workflow');
   assert.equal(form.pick(FORMS, { type: 'Question' }), null);
   assert.equal(form.pick(FORMS, { template: 'nope' }), null);
 });
@@ -68,7 +68,7 @@ test('the catalog: sub-issues of the types that have a form, each a type, a titl
 });
 
 test('filed as GitHub files the form: ### label, the value, _No response_ when empty', () => {
-  const issue = form.toIssue(get('bug'), { title: 'The pod CrashLoops', 'what-happened': 'It crashes.', expected: 'It starts.', steps: '1. up', logs: 'boom' });
+  const issue = form.toIssue(get('bug-report'), { title: 'The pod CrashLoops', 'what-happened': 'It crashes.', expected: 'It starts.', steps: '1. up', logs: 'boom' });
   assert.equal(issue.title, 'The pod CrashLoops');
   assert.equal(issue.type, 'Bug');
   assert.deepEqual(issue.labels, []);
@@ -84,9 +84,9 @@ test('filed as GitHub files the form: ### label, the value, _No response_ when e
 });
 
 test("a form's title prefix and labels go on the issue", () => {
-  const issue = form.toIssue(get('agent-task'), { title: 'Drop the gzip', summary: 'x', acceptance: 'y' });
-  assert.equal(issue.title, '[task]: Drop the gzip');
-  assert.deepEqual(issue.labels, ['enhancement']);
+  const issue = form.toIssue(get('task-research'), { title: 'Which indexes are free?', question: 'x' });
+  assert.equal(issue.title, '[question]: Which indexes are free?');
+  assert.deepEqual(issue.labels, ['question']);
   assert.equal(issue.type, 'Task');
 });
 
@@ -133,8 +133,8 @@ test('fields it could read in part: those, and why the rest are missing', () => 
 });
 
 test("a type's pinned fields sit beside the form's, and are never required", () => {
-  const plain = form.toSchema(get('feature'));
-  const s = form.toSchema(get('feature'), pinned('Feature'));
+  const plain = form.toSchema(get('feature-request'));
+  const s = form.toSchema(get('feature-request'), pinned('Feature'));
   assert.deepEqual(Object.keys(s.properties), [...Object.keys(plain.properties), 'priority', 'start-date', 'target-date', 'effort']);
   assert.deepEqual(s.required, plain.required);
   assert.equal(s.additionalProperties, false);
@@ -144,11 +144,11 @@ test("a type's pinned fields sit beside the form's, and are never required", () 
   });
   assert.equal(s.properties['start-date'].type, 'string');
   assert.match(s.properties['start-date'].description, /^Date when work on issue will begin\. A date as YYYY-MM-DD\. Leave it out /);
-  assert.deepEqual(form.toSchema(get('feature'), []), plain);
+  assert.deepEqual(form.toSchema(get('feature-request'), []), plain);
 });
 
 test('a text field is a string, a number field a number', () => {
-  const p = form.toSchema(get('bug'), KINDS.pinned).properties;
+  const p = form.toSchema(get('bug-report'), KINDS.pinned).properties;
   assert.equal(p.customer.type, 'string');
   assert.match(p.customer.description, /^Leave it out /);
   assert.equal(p['story-points'].type, 'number');
@@ -175,20 +175,116 @@ test('a key the form has is prefixed, so neither is lost', () => {
 
 test('the values to file: what was filled, by field id', () => {
   const item = { title: 't', priority: 'High', 'target-date': '2028-02-29', effort: '', 'start-date': null };
-  assert.deepEqual(form.fieldValues(get('feature'), pinned('Feature'), item), {
+  assert.deepEqual(form.fieldValues(get('feature-request'), pinned('Feature'), item), {
     values: [{ name: 'Priority', field_id: 101, value: 'High' }, { name: 'Target date', field_id: 103, value: '2028-02-29' }],
     wrong: [],
   });
-  assert.deepEqual(form.fieldValues(get('bug'), KINDS.pinned, { customer: 'ACME', 'story-points': 0 }).values.map((v) => v.value), ['ACME', 0]);
-  assert.deepEqual(form.fieldValues(get('bug'), [], item), { values: [], wrong: [] });
+  assert.deepEqual(form.fieldValues(get('bug-report'), KINDS.pinned, { customer: 'ACME', 'story-points': 0 }).values.map((v) => v.value), ['ACME', 0]);
+  assert.deepEqual(form.fieldValues(get('bug-report'), [], item), { values: [], wrong: [] });
 });
 
 test('a value GitHub would not take is named, and the others are kept', () => {
-  const got = form.fieldValues(get('feature'), pinned('Feature'), { priority: 'Critical', 'start-date': 'tomorrow', 'target-date': '2026-12-24', effort: 3 });
+  const got = form.fieldValues(get('feature-request'), pinned('Feature'), { priority: 'Critical', 'start-date': 'tomorrow', 'target-date': '2026-12-24', effort: 3 });
   assert.deepEqual(got.values.map((v) => v.name), ['Target date']);
   assert.deepEqual(got.wrong, ['priority must be one of: Urgent, High, Medium, Low', 'start-date must be a date as YYYY-MM-DD', 'effort must be one of: High, Medium, Low']);
   for (const d of ['2026-02-30', '2026-13-01', '2026-1-2', '24-12-2026', '2026-12-24T00:00:00Z', ' 2026-12-24']) {
-    assert.equal(form.fieldValues(get('feature'), pinned('Feature'), { 'start-date': d }).wrong.length, 1, d);
+    assert.equal(form.fieldValues(get('feature-request'), pinned('Feature'), { 'start-date': d }).wrong.length, 1, d);
   }
-  assert.deepEqual(form.fieldValues(get('bug'), KINDS.pinned, { customer: 5, 'story-points': '5' }).wrong, ['customer must be text', 'story-points must be a number']);
+  assert.deepEqual(form.fieldValues(get('bug-report'), KINDS.pinned, { customer: 5, 'story-points': '5' }).wrong, ['customer must be text', 'story-points must be a number']);
+});
+
+// what an agent is shown of the names
+const listed = (forms, types) => form.names(forms, types).map((n) => n.name);
+const named = (name) => form.named(FORMS, TYPES, name);
+
+test("every name: each type's base, then its kinds by name, with a line each", () => {
+  const all = form.names(FORMS, TYPES);
+  assert.deepEqual(all.map((n) => n.name), ['task', 'task:code', 'task:research', 'task:workflow', 'bug', 'bug:report', 'feature', 'feature:request', 'epic', 'epic:goal']);
+  const by = Object.fromEntries(all.map((n) => [n.name, n]));
+  assert.equal(by.task.description, 'A specific piece of work');
+  assert.equal(by['task:code'].description, get('task-code').description);
+  assert.deepEqual([by.task.type, by.task.kind, by.task.file], ['Task', '', '']);
+  assert.deepEqual([by['task:workflow'].type, by['task:workflow'].kind, by['task:workflow'].file], ['Task', 'workflow', 'task-workflow']);
+  assert.equal(by['epic:goal'].form, get('epic-goal'));
+  // a type switched off in the repository is no name
+  assert.ok(!all.some((n) => n.type === 'Chore'));
+});
+
+test("a form's name is its type and its file stem, without the type in front", () => {
+  const name = (file, type) => form.nameOf({ file, form: { type } });
+  assert.equal(name('task-code', 'Task'), 'task:code');
+  assert.equal(name('Task-Code.yml', 'task'), 'task:code');
+  assert.equal(name('feature-request.yaml', 'Feature'), 'feature:request');
+  // a file not yet named for its type keeps its whole stem
+  assert.equal(name('agent-task', 'Task'), 'task:agent-task');
+  assert.equal(name('bug', 'Bug'), 'bug:bug');
+  // the form's own type decides, whatever the file says
+  assert.equal(name('task-code', 'Bug'), 'bug:task-code');
+  // a form with no type can be filed under none
+  assert.equal(name('question', undefined), '');
+  assert.deepEqual(listed([{ file: 'question', form: { name: 'Q' } }], TYPES), ['task', 'bug', 'feature', 'epic']);
+});
+
+test('the names with the forms as they were before they were named for their types', () => {
+  const old = [['agent-task', 'Task'], ['bug', 'Bug'], ['feature', 'Feature'], ['make-workflow', 'Task'], ['question', undefined]].map(([file, type]) => ({ file, form: { name: file, type } }));
+  assert.deepEqual(listed(old, TYPES), ['task', 'task:agent-task', 'task:make-workflow', 'bug', 'bug:bug', 'feature', 'feature:feature', 'epic']);
+});
+
+test("with the types unread, the forms' own types still have a base", () => {
+  for (const answer of [undefined, { data: null, errors: [{ message: 'no' }] }]) {
+    const all = form.names(FORMS, answer);
+    assert.deepEqual(all.map((n) => n.name), ['bug', 'bug:report', 'epic', 'epic:goal', 'feature', 'feature:request', 'task', 'task:code', 'task:research', 'task:workflow']);
+    assert.equal(all[0].description, '');
+  }
+  // a type GitHub does not list, which a form names
+  assert.deepEqual(listed([{ file: 'question-open', form: { type: 'Question' } }], TYPES).slice(-2), ['question', 'question:open']);
+});
+
+test('two files of one name: the first by file name is it', () => {
+  const twice = [{ file: 'task-code.yaml', form: { type: 'Task', description: 'second' } }, { file: 'task-code', form: { type: 'Task', description: 'first' } }];
+  const all = form.names(twice, TYPES).filter((n) => n.name === 'task:code');
+  assert.deepEqual(all.map((n) => n.description), ['first']);
+});
+
+test('a name is found whatever its case, and one that is not there is told the names', () => {
+  assert.equal(named('task:code').form, get('task-code'));
+  assert.equal(named(' Task:Code ').name, 'task:code');
+  assert.equal(named('EPIC').name, 'epic');
+  for (const name of ['task:nope', 'nope', '', null, undefined, 'task:']) assert.equal(named(name), null, String(name));
+  assert.equal(form.noName(form.names(FORMS, TYPES), 'task:nope'), 'no issue form named task:nope; the names are: task, task:code, task:research, task:workflow, bug, bug:report, feature, feature:request, epic, epic:goal');
+});
+
+test("a base is a title, a free description and the type's fields", () => {
+  const task = named('task');
+  const s = form.toSchema(task.form, pinned('Task'));
+  assert.deepEqual(Object.keys(s.properties), ['title', 'description', 'priority', 'effort']);
+  assert.deepEqual(s.required, ['title', 'description']);
+  assert.equal(s.title, 'Task');
+  assert.equal(s.description, 'A specific piece of work');
+  assert.equal(s.properties.description.type, 'string');
+  assert.equal(s.additionalProperties, false);
+  // a field GitHub calls Description is filled beside the base's own
+  const field = [{ name: 'Description', id: 9, kind: 'text', description: '' }];
+  assert.deepEqual(Object.keys(form.toSchema(task.form, field).properties), ['title', 'description', 'field_description']);
+});
+
+test("a base is filed as its description, word for word, under no heading", () => {
+  const issue = form.toIssue(named('bug').form, { title: 'It crashes', description: '  It crashes on start.\n\n### Steps\n\n1. up\n' });
+  assert.deepEqual(issue, { title: 'It crashes', body: 'It crashes on start.\n\n### Steps\n\n1. up', labels: [], type: 'Bug' });
+  assert.equal(form.toIssue(named('bug').form, { title: 't' }).body, '');
+});
+
+test('a type with nothing pinned has no fields, and none to miss', () => {
+  assert.deepEqual(form.pinnedTo('Epic', TYPES), { pinned: [], why: '' });
+  const s = form.toSchema(named('epic').form, pinned('Epic'));
+  assert.deepEqual(Object.keys(s.properties), ['title', 'description']);
+  assert.deepEqual(Object.keys(form.toSchema(get('epic-goal'), pinned('Epic')).properties), ['title', 'goal', 'scope', 'done', 'context']);
+});
+
+test('a field the flow sets itself is no field of any schema, and is never filed', () => {
+  const raw = TYPES.data.repository.issueTypes.nodes.find((t) => t.name === 'Task').pinnedFields.map((f) => f.name);
+  assert.deepEqual(raw, ['Priority', 'Effort', 'Stage']);
+  assert.deepEqual(pinned('Task').map((f) => f.name), ['Priority', 'Effort']);
+  assert.deepEqual(pinned('Feature').map((f) => f.name), ['Priority', 'Start date', 'Target date', 'Effort']);
+  assert.deepEqual(form.fieldValues(named('task').form, pinned('Task'), { title: 't', description: 'd', stage: 'Build' }), { values: [], wrong: [] });
 });

@@ -19,15 +19,18 @@ function forms() {
   const dir = path.join(root, 'forms');
   fs.mkdirSync(dir);
   for (const n of fs.readdirSync(path.join(__dirname, 'forms'))) fs.copyFileSync(path.join(__dirname, 'forms', n), path.join(dir, n));
+  // a form no type claims
+  fs.writeFileSync(path.join(dir, 'untyped.json'), JSON.stringify({ name: 'Untyped', body: [{ type: 'input', id: 'q', attributes: { label: 'Q' } }] }));
   return dir;
 }
 
 test('build by type: the form, its schema file and what filing needs', () => {
   const core = fake.core();
   run.build({ core, env: { FORMS_DIR: forms(), TYPE: 'Feature', TEMPLATE: '', TYPES: 'Feature,Bug' } });
-  assert.equal(core.outputs.template, 'feature');
+  assert.equal(core.outputs.template, 'feature-request');
+  assert.equal(core.outputs.name, 'feature:request');
   assert.equal(core.outputs.type, 'Feature');
-  assert.equal(core.outputs.labels, 'enhancement');
+  assert.equal(core.outputs.labels, '');
   const s = JSON.parse(fs.readFileSync(core.outputs.schema, 'utf8'));
   assert.ok('problem' in s.properties);
 });
@@ -101,7 +104,7 @@ test("build: the type's pinned fields are in the schema, and go with the form fo
   assert.notEqual(path.dirname(core.outputs.form), dir);
 });
 
-test('build: with the fields unread the schema is the form alone, and it says so', () => {
+test('build: with the fields unread the schema is without them, and it says so', () => {
   const dir = forms();
   fs.writeFileSync(path.join(path.dirname(dir), 'issue-types.json'), JSON.stringify({ errors: [{ message: 'Resource not accessible by integration' }] }));
   const core = fake.core();
@@ -109,11 +112,61 @@ test('build: with the fields unread the schema is the form alone, and it says so
   assert.deepEqual(core.failures, []);
   assert.ok(!('priority' in JSON.parse(fs.readFileSync(core.outputs.schema, 'utf8')).properties));
   assert.equal(core.outputs.fields_error, 'Resource not accessible by integration');
-  assert.deepEqual(core.notices, ['the issue fields of Bug could not be read (Resource not accessible by integration); the schema is the form alone']);
+  assert.deepEqual(core.notices, ['the issue fields of Bug could not be read (Resource not accessible by integration); the schema is without them']);
 });
 
 test('build: a form with no type has no fields to miss', () => {
   const core = fake.core();
-  run.build({ core, env: { FORMS_DIR: forms(), TYPE: '', TEMPLATE: 'question', TYPES: '' } });
+  run.build({ core, env: { FORMS_DIR: forms(), TYPE: '', TEMPLATE: 'untyped', TYPES: '' } });
   assert.deepEqual([core.outputs.fields_error, core.notices], ['', []]);
+});
+
+// a build with the issue types beside the forms, as fetch leaves them
+function typed(env) {
+  const dir = forms();
+  fs.writeFileSync(path.join(path.dirname(dir), 'issue-types.json'), JSON.stringify(TYPES));
+  const core = fake.core();
+  run.build({ core, env: { FORMS_DIR: dir, NAME: '', TYPE: '', TEMPLATE: '', TYPES: 'Feature,Bug', ...env } });
+  return core;
+}
+const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+test('build: every build lists the names, a line each', () => {
+  for (const env of [{}, { NAME: 'task' }, { TYPE: 'Bug' }]) {
+    const names = JSON.parse(typed(env).outputs.names);
+    assert.deepEqual(names.map((n) => n.name), ['task', 'task:code', 'task:research', 'task:workflow', 'bug', 'bug:report', 'feature', 'feature:request', 'epic', 'epic:goal']);
+    assert.deepEqual(names[0], { name: 'task', description: 'A specific piece of work' });
+  }
+});
+
+test("build by name, a kind: its form's questions and its type's fields", () => {
+  const core = typed({ NAME: 'Task:Workflow' });
+  assert.deepEqual([core.outputs.name, core.outputs.template, core.outputs.type, core.outputs.title_prefix], ['task:workflow', 'task-workflow', 'Task', '[workflow]: ']);
+  assert.deepEqual(Object.keys(read(core.outputs.schema).properties), ['title', 'workflow', 'instance', 'acceptance', 'priority', 'effort']);
+  assert.deepEqual(read(core.outputs.form).issue_fields.map((f) => f.name), ['Priority', 'Effort']);
+});
+
+test("build by name, a base: a free description and its type's fields, with no form file", () => {
+  const core = typed({ NAME: 'feature' });
+  assert.deepEqual([core.outputs.name, core.outputs.template, core.outputs.type, core.outputs.labels], ['feature', '', 'Feature', '']);
+  const s = read(core.outputs.schema);
+  assert.deepEqual(Object.keys(s.properties), ['title', 'description', 'priority', 'start-date', 'target-date', 'effort']);
+  assert.deepEqual(s.required, ['title', 'description']);
+  const kind = typed({ NAME: 'feature:request' });
+  assert.notEqual(core.outputs.schema, kind.outputs.schema);
+  assert.notEqual(core.outputs.form, kind.outputs.form);
+  // nor is it a form file's that has the type's name for its stem
+  assert.equal(path.basename(core.outputs.schema), 'base-feature.schema.json');
+});
+
+test('build by name: a type with nothing pinned, and a name wins over a type', () => {
+  const epic = typed({ NAME: 'epic' });
+  assert.deepEqual([epic.failures, epic.notices, epic.outputs.fields_error], [[], [], '']);
+  assert.deepEqual(Object.keys(read(epic.outputs.schema).properties), ['title', 'description']);
+  assert.equal(typed({ NAME: 'epic:goal', TYPE: 'Bug' }).outputs.template, 'epic-goal');
+});
+
+test('build of a name that is not there fails and tells the names', () => {
+  const core = typed({ NAME: 'task:nope' });
+  assert.deepEqual(core.failures, ['no issue form named task:nope; the names are: task, task:code, task:research, task:workflow, bug, bug:report, feature, feature:request, epic, epic:goal']);
 });

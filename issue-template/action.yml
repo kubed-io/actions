@@ -1,10 +1,11 @@
 name: Issue Template
 description: >
-  Chooses an issue form and turns it into a JSON schema for an agent's output: by `type`, the
-  form whose `type:` matches, or by `template`, a file stem. With neither, the schema is a
-  catalog: a list of sub-issues to suggest, each one of `types` that has a form, a title and
-  why. The issue fields GitHub pins to the form's type (Priority, Target date) are in the schema
-  beside the form's own. Feed `schema` to issue-agent's `schema`.
+  Turns what an issue can be filed as into a JSON schema for an agent's output. `name` picks it:
+  an issue type alone (`task`) is a title, a free description and the fields GitHub pins to the
+  type; a type and a kind (`task:code`) is one issue form of that type, its questions in place of
+  the description. `names` lists every name. `type` and `template` pick a form as before, and
+  with none of the three the schema is a catalog: a list of sub-issues to suggest, each one of
+  `types` that has a form, a title and why. Feed `schema` to issue-agent's `schema`.
 
 inputs:
   github_token:
@@ -13,8 +14,14 @@ inputs:
       organisation permission Issue Fields (read).
     required: false
     default: ${{ github.token }}
+  name:
+    description: >
+      What to file as, from `names`: an issue type (`bug`), or a type and a kind of it
+      (`bug:report`). Wins over `type` and `template`.
+    required: false
+    default: ""
   type:
-    description: The issue type (Feature, Bug); picks the form whose `type:` it is.
+    description: The issue type (Feature, Bug); picks the form whose `type:` it is, the first by file name.
     required: false
     default: ""
   template:
@@ -36,11 +43,17 @@ outputs:
   schema:
     description: The schema's file.
     value: ${{ steps.build.outputs.schema }}
+  names:
+    description: Every name an issue can be filed as, as JSON, a list of `{name, description}`.
+    value: ${{ steps.build.outputs.names }}
+  name:
+    description: The name of what was chosen (`task:code`); empty for a catalog.
+    value: ${{ steps.build.outputs.name }}
   template:
-    description: The chosen form's file stem; empty for a catalog.
+    description: The chosen form's file stem; empty for a type alone and for a catalog.
     value: ${{ steps.build.outputs.template }}
   form:
-    description: The chosen form and its issue fields, as JSON (a file), for issue-template/file.
+    description: What was chosen and its issue fields, as JSON (a file), for issue-template/file.
     value: ${{ steps.build.outputs.form }}
   fields_error:
     description: Why the type's issue fields could not be read, so `schema` lacks them; empty when they were.
@@ -83,6 +96,7 @@ runs:
     uses: actions/github-script@v9
     env:
       FORMS_DIR: ${{ runner.temp }}/issue-template/forms
+      NAME: ${{ inputs.name }}
       TYPE: ${{ inputs.type }}
       TEMPLATE: ${{ inputs.template }}
       TYPES: ${{ inputs.types }}

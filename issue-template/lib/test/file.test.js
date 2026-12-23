@@ -6,7 +6,7 @@ const path = require('path');
 const file = require('../file');
 const fake = require('../../../issue-agent/lib/test/fake');
 
-const FORM = path.join(__dirname, 'forms', 'bug.json');
+const FORM = path.join(__dirname, 'forms', 'bug-report.json');
 const FILLED = { title: 'The pod CrashLoops', 'what-happened': 'It crashes.', expected: 'It starts.', steps: '1. up' };
 const env = (over = {}) => ({ FORM, OUTPUT: JSON.stringify(FILLED), PARENT: '33', LABELS: 'agent', ...over });
 const names = (g) => g.calls.map((c) => c.name);
@@ -127,4 +127,14 @@ test('fields GitHub dropped without a word are named', async () => {
     const { core } = await filing(withFields(), made);
     assert.deepEqual(core.notices, ['GitHub does not show the issue fields Priority on #42']);
   }
+});
+
+test("a base is filed with its description as the body, its type and its fields", async () => {
+  const { named, pinnedTo: pinnedOf } = require('../form');
+  const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'issue-template-')), 'task.form.json');
+  fs.writeFileSync(p, JSON.stringify({ ...named([], TYPES, 'task').form, issue_fields: pinnedOf('Task', TYPES).pinned }));
+  const { sent } = await filing(env({ FORM: p, OUTPUT: JSON.stringify({ title: 'Drop the gzip', description: 'The inner gzip goes.\n\n- [ ] restores match', effort: 'Low' }) }), MADE);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].title, sent[0].body, sent[0].type, sent[0].labels], ['Drop the gzip', 'The inner gzip goes.\n\n- [ ] restores match', 'Task', []]);
+  assert.deepEqual(sent[0].issue_field_values, [{ field_id: 104, value: 'Low' }]);
 });

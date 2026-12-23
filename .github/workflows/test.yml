@@ -27,7 +27,7 @@ jobs:
     - name: Test
       run: node --test 'issue-agent/lib/test/*.test.js' 'git/lib/test/*.test.js' 'pr-checks/lib/test/*.test.js' 'review-route/lib/test/*.test.js' 'pr-route/lib/test/*.test.js' 'issue-route/lib/test/*.test.js' 'k8s-summary/lib/test/*.test.js' 'kubectl/lib/test/*.test.js' 'comment/lib/test/*.test.js' 'issue-template/lib/test/*.test.js' 'pr-update/lib/test/*.test.js' 'release/lib/test/*.test.js' 'mcp-registry/lib/test/*.test.js' 'agent-output/lib/test/*.test.js' 'test/*.test.js'
 
-  # issue-template on a real runner: kubed-io/.github's forms, by type and as a catalog
+  # issue-template on a real runner: kubed-io/.github's forms, by type, by name and as a catalog
   issue-template:
     name: Issue Template
     runs-on: ubuntu-26.04
@@ -44,6 +44,12 @@ jobs:
       with:
         type: Bug
 
+    - name: By Name
+      id: base
+      uses: ./issue-template
+      with:
+        name: bug
+
     - name: As a Catalog
       id: catalog
       uses: ./issue-template
@@ -52,10 +58,16 @@ jobs:
       env:
         BUG: ${{ steps.bug.outputs.schema }}
         TEMPLATE: ${{ steps.bug.outputs.template }}
+        KIND: ${{ steps.bug.outputs.name }}
+        BASE: ${{ steps.base.outputs.schema }}
+        NAMES: ${{ steps.base.outputs.names }}
         CATALOG: ${{ steps.catalog.outputs.schema }}
         FIELDS_ERROR: ${{ steps.bug.outputs.fields_error }}
       run: |
-        test "$TEMPLATE" = bug
+        # the form's file may or may not be named for its type yet
+        case "$TEMPLATE=$KIND" in bug=bug:bug | bug-report=bug:report) ;; *) echo "::error::$TEMPLATE is $KIND"; exit 1 ;; esac
+        jq -e --arg kind "$KIND" 'map(.name) | index("bug") and index($kind)' <<< "$NAMES"
+        jq -e '.required == ["title", "description"]' "$BASE"
         jq -e '.required | index("what-happened")' "$BUG"
         # GitHub refuses the issue fields to a job's own token, so this is the form alone
         jq -e --arg why "$FIELDS_ERROR" '(.properties | has("priority")) == ($why == "")' "$BUG"
