@@ -30,7 +30,7 @@ What the merge resolves:
   different passages merge as git merges them. A passage both sides changed keeps both, in
   standard conflict markers labelled `wiki/<head>` (the PR's) and `wiki/<base>`; that merge
   is pushed only when nothing else conflicts, so the code merge completes, and the PR's agent
-  is sent the `agent-code` dispatch with the files under the submodule's path as `paths` and
+  is sent the dispatch with the files under the submodule's path as `paths` and
   `wiki` (quick-mcp #41: `-X ours` would have dropped the base's side). The merge's dates are
   its parents', so a retry makes the same commit. A generated page both changed may then be
   stale, which the PR's checks catch for its agent. Any other wiki conflict (a file deleted
@@ -40,11 +40,8 @@ What the merge resolves:
   identical to one of the base's kept once. Nothing outside the hunks changes.
 
 Any other conflicted path is the PR's agent's. When the head starts with `prefix`
-(`issue-` by default; empty turns it off), the agent is told: an `agent-code` dispatch,
-`{pull_request, reason: conflict, base, paths}`, which pr-route makes a code turn that
-names the base and the paths; with `wiki` it says the merge is done and the markers in
-those files are to be settled by editing them, the wiki and the pin then committed together.
-The merge commit is made through the API with the App's
+(`issue-` by default; empty turns it off), a dispatch says so (see [What an agent's PR is
+sent](#what-an-agents-pr-is-sent)). The merge commit is made through the API with the App's
 token, its message saying what was resolved: GitHub signs it, so a ruleset that wants
 changes attributed asks no extra approval, and the PR's workflows run on it. The merged
 tree is rebuilt on the head's there, sending only the blobs the base lacks. The branch
@@ -90,25 +87,59 @@ into a version: after a release it left a PR's entries under the new version hea
 released notes (quick-mcp #55, #56). Either side without an `[Unreleased]` falls back to the
 union of conflict hunks.
 
+## What an agent's PR is sent
+
+At most one `repository_dispatch` a run, for a PR whose head starts with `prefix`, and none for
+one that was current or was brought up to date. `event-type` says who hears it:
+
+- **`agent-code`**, the default, is the old flow's: `{pull_request, reason: conflict, base, paths}`,
+  which pr-route makes a code turn that names the base and the paths. It is sent for a conflict
+  alone, as pr-route makes a turn of any reason.
+- **`branch-update`** starts no workflow. The App is subscribed to `repository_dispatch`, so n8n
+  gets it as a webhook: `{pull_request, branch, base, base_sha, head_sha, state, paths}`.
+
+| `state` | Means | `paths` |
+|---|---|---|
+| `behind` | A turn is running on it, so nothing was merged: the turn brings the base in itself | empty |
+| `conflict` | No turn is running, and the merge needs an agent | the conflicted files |
+| `workflows` | The base changed workflow files, so a person must merge, whether a turn is running or not | those files |
+
+`paths` is one string, comma-separated. With `wiki` beside it, in either event, the merge is
+done and those files hold conflict markers, to be settled by editing them, the wiki and the pin
+then committed together; `head_sha` is then that merge.
+
+## Live turns
+
 A PR with a live agent turn is never merged into. A turn's job checks the branch out and
 commits from that checkout, so a merge under it would move the branch, and the commit would be
 refused rather than overwrite (selenium-flow #215 lost a task so). The step reads the
-repository's in-progress runs whose name holds `Agent`, and their jobs. A job still running
-whose name ends `#<n>`, the PR's number or the issue its `issue-<n>` branch is for, defers
-that PR: its row says `deferred: a live turn (run <id>)`. The step's own run is never one.
-agent-pr.yml's last job, *Up to Date After the Turn*, then runs the step with `pull-request`
-once the turn is over, whether it committed or not. Runs that can't be read defer nothing,
-with a warning.
+repository's in-progress runs and their jobs. A turn's thread, `<n>`, is the PR's number or the
+issue its `issue-<n>` branch is for, and is read from either form:
+
+- a dispatched run titled `agent <repo>/<agent>-<n> turn <id> · <line>` (`agent.yml`);
+- a job whose name ends `#<n>`, in a run whose name holds `Agent` (the old flow).
+
+A job in progress defers that PR: its row says `deferred: a live turn (run <id>)`. A turn still
+waiting in its line does not: it has no checkout yet, so the merge is safe now and the turn
+starts from it. The step's own run is never one. In the old flow, agent-pr.yml's last job, *Up to
+Date After the Turn*, then runs the step with `pull-request` once the turn is over, whether it
+committed or not. With `branch-update` the turn is told, and nothing here runs again until the
+next push to the base. Runs that can't be read defer nothing, with a warning.
 
 n8n trusts the App's pushes like the agent's own landing commit: one into a live turn is
 delivered to it, one on a draft in its code stage with no live turn dispatches a next-task
 turn.
 
+## Workflow files
+
 A base that changed a workflow file is a person's merge: the App's token has no `workflows`
 permission, so neither update-branch nor the merge here can bring it in (quick-mcp #32). When
 the head starts with `prefix`, the PR gets one comment saying a person must merge the base in,
 found again by its marker (the base, each path and its blob), so a later run does not post it
-twice. Nothing dispatches or retries it.
+twice. Under a live turn there is no comment, as that merge would move the branch under it.
+Nothing retries it, and only `branch-update` dispatches it.
+
+## Families
 
 A family's branch (`issue-<P>`) that the run moved, its PR to main updated or merged, is then
 a base too: its sub-issues' PRs are brought up to date the same way, their rows naming it as
@@ -120,6 +151,8 @@ along. agent-issue.yml also runs this step on a family's branch after a
 sub-issue's change merges into it (n8n's `sub-issue-closed` wake-up) and after the parent's
 turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 
+## Inputs and outputs
+
 | Input | Default | |
 |---|---|---|
 | `client-id` | | The App's client id |
@@ -127,6 +160,8 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 | `base` | `github.ref_name` | The branch whose PRs are updated |
 | `changelog` | `CHANGELOG.md` | The changelog whose hunks are unioned |
 | `pull-request` | | One PR to bring up to date, its base read from it, in place of every PR on `base` |
+| `prefix` | `issue-` | The head prefix of the agents' PRs; empty dispatches nothing |
+| `event-type` | `agent-code` | The dispatch an agent's PR is sent: `agent-code` or `branch-update` |
 
 | Output | |
 |---|---|

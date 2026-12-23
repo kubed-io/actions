@@ -361,7 +361,7 @@ test('the summary has a table for each base a run updated', () => {
 
 // in-progress runs, and each run's jobs, as the Actions API lists them
 const runs = (list) => ({
-  'actions.listWorkflowRunsForRepo': list.map(({ id, name }) => ({ id, name })),
+  'actions.listWorkflowRunsForRepo': list.map(({ jobs: _, ...run }) => run),
   'actions.listJobsForWorkflowRun': ({ run_id: id }) => list.find((r) => r.id === id).jobs,
 });
 const job = (name, status = 'in_progress') => ({ name, status });
@@ -403,10 +403,90 @@ test('only: one PR of the base is brought up to date, and no other', async () =>
   assert.deepEqual(called(t, 'pulls.updateBranch').map((c) => c.params.pull_number), [6]);
 });
 
-test('liveFor reads the number at the end of a job name only', () => {
-  const live = [{ name: 'Agent / Code · #15', run: 1 }, { name: '#5 in the middle · x', run: 2 }];
-  assert.equal(pr.liveFor(live, PR5), undefined);
-  assert.equal(pr.liveFor(live, { number: 15, head: { ref: 'renovate' } }).run, 1);
+test("an old turn's thread is the number at the end of its job's name only", () => {
+  const run = { name: '🛠️ Agent · Pull Request' };
+  assert.equal(pr.threadOf(run, { name: 'Agent / Code · #15' }), '15');
+  assert.equal(pr.threadOf(run, { name: '#5 in the middle · x' }), null);
+  assert.equal(pr.threadOf({ name: '🔀 PR' }, { name: 'Checks · #15' }), null);
+});
+
+// agent.yml's run: its title names the agent and its thread, its one job is plainly `Agent`
+const turnOf = (thread, over = {}) => ({ id: 51, name: `agent x/${thread} turn c2909550-ff06 · line`, event: 'repository_dispatch', jobs: [job('Agent')], ...over });
+
+test("a new turn's thread is in its run's title, with a turn id or without, and only on a dispatch", () => {
+  const thread = (name, event = 'repository_dispatch') => pr.threadOf({ name, event }, { name: 'Agent' });
+  assert.equal(thread('agent x/code-5 turn c2909550-ff06 · code-x-5'), '5');
+  assert.equal(thread('agent x/spec-writer-12 · spec-writer-x-12', 'workflow_dispatch'), '12');
+  assert.equal(thread('agent x/health · health-x'), null);
+  // any other run is titled by its commit or its PR, which anyone may word so
+  assert.equal(thread('agent x/code-5 · code-x-5', 'pull_request'), null);
+});
+
+test("a new turn on the issue defers its branch's PR; under the old event nothing is sent, which would start a turn", async () => {
+  const t = setup({ api: runs([turnOf('code-5')]) });
+  assert.deepEqual(await t.go(), [{ number: 5, branch: 'issue-5', result: 'deferred: a live turn (run 51)' }]);
+  assert.deepEqual(called(t, 'pulls.updateBranch'), []);
+  assert.deepEqual(called(t, 'repos.createDispatchEvent'), []);
+});
+
+test("a new turn still waiting in its line, or on another issue, defers nothing", async () => {
+  const t = setup({ api: runs([turnOf('code-5', { jobs: [job('Agent', 'pending')] }), turnOf('code-7', { id: 52 })]) });
+  assert.deepEqual(await t.go({ event: 'branch-update' }), [{ number: 5, branch: 'issue-5', result: 'updated' }]);
+  assert.equal(called(t, 'actions.listWorkflowRunsForRepo')[0].params.status, 'in_progress');
+  assert.deepEqual(called(t, 'repos.createDispatchEvent'), []);
+});
+
+// `branch-update`: one dispatch for each agent's PR that needs something
+const sent = (t) => called(t, 'repos.createDispatchEvent').map((c) => c.params);
+const compared = (files = []) => ({ basehead }) => (basehead.startsWith('main...') ? { behind_by: 1, base_commit: { sha: 'base5' } } : { files });
+const LINT = { filename: '.github/workflows/lint.yml', sha: 'ee31' };
+
+test('branch-update, behind: a PR with a live turn is not merged, and the turn is told by a dispatch', async () => {
+  const t = setup({ api: { ...runs([turnOf('code-5')]), 'repos.compareCommitsWithBasehead': compared() } });
+  assert.deepEqual(await t.go({ event: 'branch-update' }), [{ number: 5, branch: 'issue-5', result: 'deferred: a live turn (run 51) (dispatched)' }]);
+  assert.deepEqual(called(t, 'pulls.updateBranch'), []);
+  assert.deepEqual(sent(t), [{ owner: 'kubed-io', repo: 'x', event_type: 'branch-update',
+    client_payload: { pull_request: 5, branch: 'issue-5', base: 'main', base_sha: 'base5', head_sha: 'head5', state: 'behind', paths: '' } }]);
+});
+
+test('branch-update, conflict: the paths, and the two commits that conflict', async () => {
+  const t = setup({ updateBranch: refused(), routes: conflicted([...DOCS, ...OTHER]) });
+  assert.deepEqual(await t.go({ event: 'branch-update' }), [{ number: 5, branch: 'issue-5', result: 'needs its agent: src/x.py (dispatched)' }]);
+  assert.deepEqual(sent(t).map((d) => d.client_payload), [
+    { pull_request: 5, branch: 'issue-5', base: 'main', base_sha: 'base5', head_sha: 'head5', state: 'conflict', paths: 'src/x.py' }]);
+});
+
+test('branch-update, workflows: a person is asked as before, and it is sent', async () => {
+  const t = setup({ api: { 'repos.compareCommitsWithBasehead': compared([LINT]), 'issues.listComments': [], 'issues.createComment': {} } });
+  assert.deepEqual(await t.go({ event: 'branch-update' }), [{ number: 5, branch: 'issue-5', result: 'needs a person: .github/workflows/lint.yml (asked) (dispatched)' }]);
+  assert.equal(called(t, 'issues.createComment').length, 1);
+  assert.deepEqual(sent(t).map((d) => d.client_payload), [
+    { pull_request: 5, branch: 'issue-5', base: 'main', base_sha: 'base5', head_sha: 'head5', state: 'workflows', paths: '.github/workflows/lint.yml' }]);
+});
+
+test('branch-update, workflows under a live turn: the turn could not push that merge, so it is not told behind, and no person is asked to merge under it', async () => {
+  const t = setup({ api: { ...runs([turnOf('code-5')]), 'repos.compareCommitsWithBasehead': compared([LINT]) } });
+  assert.deepEqual(await t.go({ event: 'branch-update' }), [{ number: 5, branch: 'issue-5', result: 'needs a person: .github/workflows/lint.yml, after a live turn (run 51) (dispatched)' }]);
+  assert.deepEqual(called(t, 'issues.createComment'), []);
+  assert.deepEqual(sent(t).map((d) => d.client_payload.state), ['workflows']);
+});
+
+test("branch-update: nothing for a PR that is current, brought up to date, or not an agent's", async () => {
+  const human = { ...PR5, head: { ...PR5.head, ref: 'fix-typo' } };
+  for (const t of [
+    setup({ behind: 0 }),
+    setup(),
+    setup({ updateBranch: refused(), routes: conflicted(DOCS) }),
+    setup({ prs: [human], updateBranch: refused(), routes: conflicted(OTHER) }),
+  ]) {
+    await t.go({ event: 'branch-update' });
+    assert.deepEqual(sent(t), []);
+  }
+});
+
+test('an event type nobody listens for is a setup error', async (t) => {
+  t.mock.property(process, 'env', { TOKEN: 't', BASE: 'main', EVENT_TYPE: 'branch-updated' });
+  await assert.rejects(pr.run({ github: fake.github({}), context: { repo: { owner: 'kubed-io', repo: 'x' } }, core: fake.core(), exec: git({}) }), /event-type/);
 });
 
 // quick-mcp #55/#56: main released 0.4.0, rolling [Unreleased] into a dated section, and a
