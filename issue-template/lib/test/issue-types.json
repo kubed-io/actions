@@ -1,0 +1,33 @@
+{
+  "data": {
+    "repository": {
+      "issueTypes": {
+        "nodes": [
+          {
+            "name": "Task",
+            "pinnedFields": [
+              { "__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{ "name": "Urgent" }, { "name": "High" }, { "name": "Medium" }, { "name": "Low" }] },
+              { "__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{ "name": "High" }, { "name": "Medium" }, { "name": "Low" }] }
+            ]
+          },
+          {
+            "name": "Bug",
+            "pinnedFields": [
+              { "__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{ "name": "Urgent" }, { "name": "High" }, { "name": "Medium" }, { "name": "Low" }] },
+              { "__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{ "name": "High" }, { "name": "Medium" }, { "name": "Low" }] }
+            ]
+          },
+          {
+            "name": "Feature",
+            "pinnedFields": [
+              { "__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{ "name": "Urgent" }, { "name": "High" }, { "name": "Medium" }, { "name": "Low" }] },
+              { "__typename": "IssueFieldDate", "name": "Start date", "description": "Date when work on issue will begin", "fullDatabaseId": "102" },
+              { "__typename": "IssueFieldDate", "name": "Target date", "description": "Expected completion date for this issue", "fullDatabaseId": "103" },
+              { "__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{ "name": "High" }, { "name": "Medium" }, { "name": "Low" }] }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

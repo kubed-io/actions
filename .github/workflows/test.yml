@@ -53,9 +53,12 @@ jobs:
         BUG: ${{ steps.bug.outputs.schema }}
         TEMPLATE: ${{ steps.bug.outputs.template }}
         CATALOG: ${{ steps.catalog.outputs.schema }}
+        FIELDS_ERROR: ${{ steps.bug.outputs.fields_error }}
       run: |
         test "$TEMPLATE" = bug
         jq -e '.required | index("what-happened")' "$BUG"
+        # GitHub refuses the issue fields to a job's own token, so this is the form alone
+        jq -e --arg why "$FIELDS_ERROR" '(.properties | has("priority")) == ($why == "")' "$BUG"
         jq -e '.properties.sub_issues.items.properties.type.enum == ["Feature","Bug"]' "$CATALOG"
 
   # release on a real runner, with no assets: run artifacts are shared by every job, so this

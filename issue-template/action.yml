@@ -3,11 +3,14 @@ description: >
   Chooses an issue form and turns it into a JSON schema for an agent's output: by `type`, the
   form whose `type:` matches, or by `template`, a file stem. With neither, the schema is a
   catalog: a list of sub-issues to suggest, each one of `types` that has a form, a title and
-  why. Feed `schema` to issue-agent's `schema`.
+  why. The issue fields GitHub pins to the form's type (Priority, Target date) are in the schema
+  beside the form's own. Feed `schema` to issue-agent's `schema`.
 
 inputs:
   github_token:
-    description: A token that may read the forms' repository.
+    description: >
+      A token that may read the forms' repository. The issue fields take an App's, with the
+      organisation permission Issue Fields (read).
     required: false
     default: ${{ github.token }}
   type:
@@ -37,8 +40,11 @@ outputs:
     description: The chosen form's file stem; empty for a catalog.
     value: ${{ steps.build.outputs.template }}
   form:
-    description: The chosen form, as JSON (a file), for issue-template/file.
+    description: The chosen form and its issue fields, as JSON (a file), for issue-template/file.
     value: ${{ steps.build.outputs.form }}
+  fields_error:
+    description: Why the type's issue fields could not be read, so `schema` lacks them; empty when they were.
+    value: ${{ steps.build.outputs.fields_error }}
   type:
     description: Its issue type.
     value: ${{ steps.build.outputs.type }}
