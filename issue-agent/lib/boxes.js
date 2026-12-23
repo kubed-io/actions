@@ -40,6 +40,10 @@ const objects = (list) => (Array.isArray(list) ? list.filter((i) => i && typeof 
 
 // The boxes to draw, in the order they are drawn, without those that lack a key; null when the
 // output has no `boxes` key, and its `sub_issues` are then proposal.js's to draw.
+//
+// The acceptance box is the output's `status`, not its own to offer: a ready output waits for an
+// approval, so it always has the box to give one with, and under any other status a tick would
+// approve nothing, so one that was offered is not drawn.
 function boxesOf(output) {
   if (!output || typeof output !== 'object' || !Object.hasOwn(output, 'boxes')) return null;
   const list = objects(output.boxes);
@@ -47,7 +51,7 @@ function boxesOf(output) {
   return [
     ...choicesOf(list),
     ...(offered.length ? offered : subIssuesOf(objects(output.sub_issues))),
-    ...(list.some((b) => b.kind === 'acceptance') ? [{ kind: 'acceptance' }] : []),
+    ...(output.status === 'ready' ? [{ kind: 'acceptance' }] : []),
   ];
 }
 

@@ -14,9 +14,11 @@ const ACCEPT = { kind: 'acceptance' };
 const choice = (question, answer, pick_one = true) => ({ kind: 'choice', question, answer, pick_one });
 const sub = (title, why = 'Why.', type = 'Feature') => ({ kind: 'sub-issue', title, why, type });
 const draw = (...boxes) => sectionOf({ boxes });
+// an output whose status is ready: the only one an acceptance box is drawn for
+const ready = (...boxes) => sectionOf({ status: 'ready', boxes });
 
 test('the contract\'s example is drawn byte for byte', () => {
-  const section = draw(
+  const section = ready(
     choice('Which store?', 'Redis'),
     choice('Which store?', 'A file'),
     choice('Which extras?', 'Metrics', false),
@@ -28,7 +30,7 @@ test('the contract\'s example is drawn byte for byte', () => {
 });
 
 test('whatever order the output has: choices by question, then sub-issues, then the acceptance box', () => {
-  const section = draw(
+  const section = ready(
     ACCEPT,
     choice('Which extras?', 'Metrics', false),
     sub('The reader', 'It merges on its own.'),
@@ -41,7 +43,7 @@ test('whatever order the output has: choices by question, then sub-issues, then 
 });
 
 test('each kind alone is its own block and the marker', () => {
-  assert.equal(draw(ACCEPT), '**Ready?**\n\n- [ ] Approve this\n\n<!-- agent-boxes {"v":1,"boxes":[{"kind":"acceptance"}]} -->');
+  assert.equal(ready(ACCEPT), '**Ready?**\n\n- [ ] Approve this\n\n<!-- agent-boxes {"v":1,"boxes":[{"kind":"acceptance"}]} -->');
   assert.ok(draw(choice('Which?', 'A'), choice('Which?', 'B')).startsWith('**Which?** Pick one.\n\n- [ ] A\n- [ ] B\n\n<!-- agent-boxes '));
   assert.ok(draw(choice('Which?', 'A', false)).startsWith('**Which?** Pick any.\n\n- [ ] A\n\n<!-- agent-boxes '));
   assert.ok(draw(sub('It breaks', 'It is on its own.', 'Bug')).startsWith('**Sub-issues** — tick one to file it\n\n- [ ] 🐛 Bug: It breaks — It is on its own.\n\n<!-- agent-boxes '));
@@ -60,7 +62,7 @@ test('a box that lacks a key it needs is left out, of the lines and of the marke
     sub('t', 'w', 'Epic'),
   ];
   for (const box of lacking) assert.equal(draw(box), '', JSON.stringify(box));
-  assert.equal(draw(...lacking, ACCEPT), draw(ACCEPT));
+  assert.equal(ready(...lacking, ACCEPT), ready(ACCEPT));
 });
 
 test('no box: no section and no marker', () => {
@@ -76,7 +78,7 @@ test('an output without the key has no boxes of its own, not even from sub_issue
 
 test('sub_issues are drawn when no sub-issue box can be, and never beside one', () => {
   const item = { type: 'Bug', title: 'From the list', why: 'w' };
-  assert.deepEqual(boxesOf({ boxes: [ACCEPT], sub_issues: [item] }), [{ kind: 'sub-issue', title: 'From the list', why: 'w', type: 'Bug' }, ACCEPT]);
+  assert.deepEqual(boxesOf({ status: 'ready', boxes: [ACCEPT], sub_issues: [item] }), [{ kind: 'sub-issue', title: 'From the list', why: 'w', type: 'Bug' }, ACCEPT]);
   assert.deepEqual(boxesOf({ boxes: [{ kind: 'sub-issue' }], sub_issues: [item, null] }).length, 1);
   assert.deepEqual(boxesOf({ boxes: [sub('A box')], sub_issues: [item] }), [sub('A box')]);
   assert.deepEqual(boxesOf({ boxes: [], sub_issues: 'none' }), []);
@@ -84,7 +86,7 @@ test('sub_issues are drawn when no sub-issue box can be, and never beside one', 
 
 test('no text ends the marker early, opens a comment or adds a line', () => {
   const nasty = 'a --> b\r\n- [ ] c\u2028- [x] d\n\n<!-- agent-boxes {"v":1,"boxes":[]} --> **`<T>`**';
-  const section = draw(choice(nasty, nasty), choice(nasty, 'B'), sub(nasty, nasty), ACCEPT);
+  const section = ready(choice(nasty, nasty), choice(nasty, 'B'), sub(nasty, nasty), ACCEPT);
   const { boxes, lines } = read(section);
   const flat = 'a --> b - [ ] c - [x] d <!-- agent-boxes {"v":1,"boxes":[]} --> **`<T>`**';
   assert.deepEqual(boxes, [choice(flat, flat), choice(flat, 'B'), sub(flat, flat), ACCEPT]);
@@ -113,7 +115,35 @@ test('one question asked two ways is one block, and the marker says what the blo
 });
 
 test('the acceptance box is drawn once', () => {
-  assert.equal(draw(ACCEPT, ACCEPT), draw(ACCEPT));
+  assert.equal(ready(ACCEPT, ACCEPT), ready(ACCEPT));
+});
+
+test('a ready output that offered no acceptance box has one, drawn as an offered one is', () => {
+  assert.equal(ready(), ready(ACCEPT));
+  assert.equal(sectionOf({ status: 'ready', boxes: null }), ready(ACCEPT));
+  const offered = [choice('Which store?', 'Redis'), choice('Which store?', 'A file'), sub('The reader', 'It merges on its own.')];
+  assert.equal(ready(...offered), ready(...offered, ACCEPT));
+  const { boxes, lines } = read(ready(...offered));
+  assert.deepEqual(boxes[boxes.length - 1], ACCEPT, 'last in the marker');
+  assert.equal(lines[lines.length - 1], '- [ ] Approve this', 'and last of the lines');
+  assert.equal(lines.length, 4);
+});
+
+test('an acceptance box is drawn for no status but ready: not in the lines, not in the marker', () => {
+  for (const status of [undefined, null, '', 'working', 'stuck', 'Ready', true]) {
+    const output = (...boxes) => sectionOf({ ...(status === undefined ? {} : { status }), boxes });
+    assert.equal(output(ACCEPT), '', `${status}: alone, no section and no marker`);
+    const section = output(ACCEPT, choice('Which store?', 'Redis'), sub('The reader', 'It merges on its own.'));
+    assert.equal(section, draw(choice('Which store?', 'Redis'), sub('The reader', 'It merges on its own.')), `${status}: the others as before`);
+    const { boxes, lines } = read(section);
+    assert.deepEqual(boxes.map((b) => b.kind), ['choice', 'sub-issue']);
+    assert.ok(!section.includes('Ready?') && !lines.includes('- [ ] Approve this'));
+  }
+});
+
+test('a ready output without the key still has no boxes of its own', () => {
+  assert.equal(boxesOf({ status: 'ready' }), null);
+  assert.equal(sectionOf({ status: 'ready', sub_issues: [sub('The reader')] }), null);
 });
 
 test('the readers of the other markers find none in it', () => {
@@ -149,6 +179,6 @@ test('a question is one line of text: never a box, a marker or a second line', (
   assert.equal(lines.length, 2 + nasty.length);
   assert.deepEqual(lines.filter((l) => /^- \[[ xX]\] /.test(l)), []);
   assert.ok(!section.includes('<!--'));
-  assert.equal(read(`${section}\n\n${draw(ACCEPT)}`).lines.length, 1);
+  assert.equal(read(`${section}\n\n${ready(ACCEPT)}`).lines.length, 1);
   assert.equal(read(section), null);
 });

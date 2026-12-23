@@ -328,7 +328,7 @@ test('comments with no part are still an answer', async () => {
   assert.equal(out.outputs.review_id, '900');
 });
 
-const BOXES = sectionOf({ boxes: [
+const BOXES = sectionOf({ status: 'ready', boxes: [
   { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
   { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
   { kind: 'sub-issue', title: 'The reader', why: 'It merges on its own.', type: 'Feature' },

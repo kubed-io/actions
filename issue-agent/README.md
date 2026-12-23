@@ -187,10 +187,11 @@ maintainer to tick:
 |---|---|---|
 | `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
 | `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
-| `acceptance` | | "Approve this" |
+| `acceptance` | | "Approve this", when the output's `status` is `ready` |
 
 ```json
 {
+  "status": "ready",
   "boxes": [
     { "kind": "choice", "question": "Which store?", "answer": "Redis", "pick_one": true },
     { "kind": "choice", "question": "Which store?", "answer": "A file", "pick_one": true },
@@ -200,7 +201,9 @@ maintainer to tick:
 ```
 
 Choices come first, by question, then sub-issues, then the acceptance box. A box without a key it
-needs is left out. The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
+needs is left out. The acceptance box follows the output's `status`: a `ready` output has one
+whether it offered one or not, and under any other status, or none, an offered one is not drawn.
+The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
 lists the boxes in the order of their lines, so what reads a tick needs no text of a line
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is
 the reader's.
