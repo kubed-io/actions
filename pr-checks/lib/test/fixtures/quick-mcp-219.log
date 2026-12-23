@@ -1,0 +1,55 @@
+﻿2026-12-10T07:49:39.2634931Z Current runner version: '2.338.2'
+2026-12-10T07:49:39.2654942Z ##[group]Runner Image Provisioner
+2026-12-10T07:49:39.2655879Z Hosted Compute Agent
+2026-12-10T07:49:39.2656396Z Version: 20261207.648
+2026-12-10T07:49:39.2656919Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-10T07:49:39.2657514Z Build Date: 2026-12-07T12:11:09Z
+2026-12-10T07:49:39.2658150Z Worker ID: {eef6f55e-3e3c-489e-b973-94f1b15d9886}
+2026-12-10T07:49:39.2658786Z Region: westus3
+2026-12-10T07:49:39.2659325Z Cloud: Azure
+2026-12-10T07:49:39.2659823Z ##[endgroup]
+2026-12-10T07:49:39.2661039Z ##[group]Operating System
+2026-12-10T07:49:39.2661611Z Ubuntu
+2026-12-10T07:49:39.2662066Z 26.04.1
+2026-12-10T07:49:39.2662492Z LTS
+2026-12-10T07:49:39.2662964Z ##[endgroup]
+2026-12-10T07:49:39.2663438Z ##[group]Runner Image
+2026-12-10T07:49:39.2663974Z Image: ubuntu-26.04
+2026-12-10T07:49:39.2664517Z Version: 20261207.23.1
+2026-12-10T07:49:39.2665739Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261207.23/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-10T07:49:39.2667084Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261207.23
+2026-12-10T07:49:39.2667894Z ##[endgroup]
+2026-12-10T07:49:39.2668854Z ##[group]GITHUB_TOKEN Permissions
+2026-12-10T07:49:39.2670812Z Actions: write
+2026-12-10T07:49:39.2671299Z Metadata: read
+2026-12-10T07:49:39.2671767Z ##[endgroup]
+2026-12-10T07:49:39.2673472Z Secret source: Actions
+2026-12-10T07:49:39.2674221Z Cache mode: write
+2026-12-10T07:49:39.2675088Z Prepare workflow directory
+2026-12-10T07:49:39.3918392Z Prepare all required actions
+2026-12-10T07:49:39.4173960Z Complete job name: Re-run PR Tasks
+2026-12-10T07:49:39.5694223Z ##[group]Run run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pr.yml/runs?head_sha=${SHA}&event=pull_request&per_page=1" \
+2026-12-10T07:49:39.5695996Z [36;1mrun=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pr.yml/runs?head_sha=${SHA}&event=pull_request&per_page=1" \[0m
+2026-12-10T07:49:39.5697062Z [36;1m  --jq '.workflow_runs[0].id // empty')[0m
+2026-12-10T07:49:39.5697708Z [36;1mif [ -z "$run" ]; then[0m
+2026-12-10T07:49:39.5698399Z [36;1m  echo "No pr.yml run on ${SHA} yet: when it runs, it reads the labels itself."[0m
+2026-12-10T07:49:39.5699103Z [36;1m  exit 0[0m
+2026-12-10T07:49:39.5699603Z [36;1mfi[0m
+2026-12-10T07:49:39.5700264Z [36;1m# a run still going reads the labels when its PR Tasks starts; re-run it once it's done[0m
+2026-12-10T07:49:39.5701147Z [36;1mgh run watch "$run" -R "$GITHUB_REPOSITORY" > /dev/null || true[0m
+2026-12-10T07:49:39.5702239Z [36;1mjob=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" --jq '.jobs[] | select(.name == "PR Tasks") | .id')[0m
+2026-12-10T07:49:39.5703129Z [36;1mif [ -z "$job" ]; then[0m
+2026-12-10T07:49:39.5703802Z [36;1m  echo "::warning::pr.yml run ${run} has no PR Tasks job to re-run"[0m
+2026-12-10T07:49:39.5704459Z [36;1m  exit 0[0m
+2026-12-10T07:49:39.5705027Z [36;1mfi[0m
+2026-12-10T07:49:39.5705550Z [36;1mgh run rerun --job "$job" -R "$GITHUB_REPOSITORY"[0m
+2026-12-10T07:49:39.5706446Z [36;1mecho "Re-ran PR Tasks (job ${job}) of pr.yml run ${run} on ${SHA}." >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-10T07:49:39.6293161Z shell: /usr/bin/bash -e {0}
+2026-12-10T07:49:39.6293938Z env:
+2026-12-10T07:49:39.6297394Z   GH_TOKEN: ***
+2026-12-10T07:49:39.6297907Z   SHA: b5086839103cee8dc3d2eecdfc6480f2b4b94ec0
+2026-12-10T07:49:39.6298461Z ##[endgroup]
+2026-12-10T07:55:28.8579842Z failed to get jobs: HTTP 500 (https://api.github.com/repos/kubed-io/quick-mcp/actions/runs/48498990992/jobs?per_page=100)
+2026-12-10T07:55:30.2183653Z job 148988303018 cannot be rerun
+2026-12-10T07:55:30.2221062Z ##[error]Process completed with exit code 1.
+2026-12-10T07:55:30.2495840Z Cleaning up orphan processes

@@ -32,11 +32,13 @@ Outputs: `new_alerts` (alerts the PR brings that the base does not have), `pendi
 ## Report
 
 `pr-checks/report` is the other end: the checks workflow's last job, after every check. It
-writes what failed in the run to `report.md` and `report.json` (per failed job: its failed
-steps, its failure and warning annotations, its error lines, and the log up to its last
-error, without timestamps or colour codes), puts the report in the step summary, and
-uploads it as the `checks-report` artifact. The code agent downloads it from the run a
-`ci` dispatch names; review-route skips a run that has none.
+reads every check run on the head, not only this run's, and writes what failed to `report.md`
+and `report.json`: for each failed run its conclusion, link and title, its first failure and
+warning annotations, and for a job the step that failed and the end of its log, up to its last
+error, without timestamps or colour codes. The runs that passed or still run (this job among
+them) are counted, and every cut is named. It puts the report in the step summary and uploads it
+as the `checks-report` artifact. The code agent downloads it from the run a `ci` dispatch names;
+review-route skips a run that has none.
 
 ```yaml
 checks:
@@ -52,12 +54,19 @@ checks:
 
 | Input | Default | |
 |---|---|---|
-| `github_token` | `github.token` | Reads the run's jobs and logs (`actions: read`) and annotations (`checks: read`) |
-| `sha` | the PR's head | |
+| `github_token` | `github.token` | Reads check runs and annotations (`checks: read`), job logs (`actions: read`), and the pull request when given `number` (`pull-requests: read`) |
+| `number` | | The pull request whose head to read |
+| `sha` | the event's PR head, else the run's commit | The commit to read; give it or `number`, not both |
 | `artifact` | `checks-report` | |
 | `retention_days` | `14` | |
 
-Output: `failed`, how many jobs failed.
+Output: `failed`, how many check runs failed on the head.
+
+`report.json` holds `repo`, `number` (0 when not asked by one), `sha`, `failed`, `passed`,
+`pending` and `truncated`. Each entry of `failed` has `name`, `conclusion`, `app`, `url`,
+`title`, `annotations` (`path`, `line`, `level`, `title`, `message`, `details`), `step`, `log`
+and `note`, which says why an entry has no annotations or no log, as for a check run that is no
+job. At most 10 failed runs, 5 annotations each and the last 30 lines of a log are kept.
 
 `pr-checks/rerun` re-runs a checks run's failed jobs, at most `max_attempts` runs in all
 (default 2), for a failure judged not the change's own: a flaky test, an outage. A run past

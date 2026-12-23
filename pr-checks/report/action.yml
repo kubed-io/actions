@@ -1,20 +1,27 @@
 name: PR Checks Report
 description: >
-  The producer side of pr-checks: run as a checks workflow's last job, after every check,
-  it writes what failed in the run (failed steps, annotations, error lines, the log up to
-  the last error) to report.md and report.json, puts it in the step summary, and uploads it
-  as an artifact for the code agent. Skip its job when the run ran no checks (a draft, a
-  label): no artifact is how review-route knows to skip that run.
+  The producer side of pr-checks: run as a checks workflow's last job, after every check, it
+  writes what failed on the head, every check run on it and not only this run's, to report.md
+  and report.json: each failed run's conclusion, its first annotations, the step of its job that
+  failed and the end of that step's log, the rest counted, every cut named. It puts the report in
+  the step summary and uploads it as an artifact for the code agent. Skip its job when the run
+  ran no checks (a draft, a label): no artifact is how review-route knows to skip that run.
 
 inputs:
   github_token:
-    description: A token that may read the run's jobs, their logs (actions read) and annotations (checks read).
+    description: >
+      A token that may read check runs and their annotations (checks read), job logs (actions
+      read) and, given a number, the pull request (pull-requests read).
     required: false
     default: ${{ github.token }}
-  sha:
-    description: The commit the checks ran on.
+  number:
+    description: The pull request whose head to read; give it or sha, not both.
     required: false
-    default: ${{ github.event.pull_request.head.sha || github.sha }}
+    default: ""
+  sha:
+    description: The commit to read. With neither, the event's pull request head, else the run's commit.
+    required: false
+    default: ""
   artifact:
     description: The artifact's name.
     required: false
@@ -26,7 +33,7 @@ inputs:
 
 outputs:
   failed:
-    description: How many jobs failed.
+    description: How many check runs failed on the head.
     value: ${{ steps.collect.outputs.failed }}
 
 runs:
@@ -38,6 +45,7 @@ runs:
     uses: actions/github-script@v9
     env:
       DIR: ${{ runner.temp }}/checks-report
+      NUMBER: ${{ inputs.number }}
       SHA: ${{ inputs.sha }}
     with:
       github-token: ${{ inputs.github_token }}
