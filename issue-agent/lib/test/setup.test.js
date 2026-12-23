@@ -303,8 +303,16 @@ test('off, the channel in reach changes nothing: the args and MCP file of a runn
   }
 });
 
-test('on without the token, the callback URL or the channel profile: a warning, and the turn runs as off', async () => {
-  for (const missing of [{ AGENT_FLOW_N8N_TOKEN: null }, { AGENT_FLOW_CALLBACK_URL: '' }, { CLAUDE_MCP_PROFILES: '/nowhere' }]) {
+test('live with only the channel profile: no token, no URL, the channel is on', async () => {
+  const { core } = await runWith({ LIVE_MESSAGES: 'true', AGENT_FLOW_N8N_TOKEN: null, AGENT_FLOW_CALLBACK_URL: null });
+  assert.equal(core.outputs.live, 'true');
+  assert.ok(core.outputs.args.includes('--settings'));
+  assert.ok(core.outputs.args.includes('mcp__agent-flow__reply'));
+  assert.deepEqual(core.notices, []);
+});
+
+test('on without the channel profile: a warning, and the turn runs as off', async () => {
+  for (const missing of [{ CLAUDE_MCP_PROFILES: '/nowhere' }]) {
     const { core, tmp } = await runWith({ LIVE_MESSAGES: 'true', ...missing });
     assert.equal(core.outputs.live, 'false');
     assert.ok(!core.outputs.args.includes('--settings'));
@@ -321,7 +329,7 @@ test('a lane goes to the live channel, and only to it', async () => {
   assert.equal((await runWith({ LIVE_MESSAGES: 'true', LANE: 'renovate' })).core.outputs.lane, 'renovate');
   assert.equal((await runWith({ LIVE_MESSAGES: 'true', LANE: '' })).core.outputs.lane, '');
   assert.equal((await runWith({ LIVE_MESSAGES: '', LANE: 'renovate' })).core.outputs.lane, '');
-  assert.equal((await runWith({ LIVE_MESSAGES: 'true', LANE: 'renovate', AGENT_FLOW_N8N_TOKEN: null })).core.outputs.lane, '');
+  assert.equal((await runWith({ LIVE_MESSAGES: 'true', LANE: 'renovate', CLAUDE_MCP_PROFILES: '/nowhere' })).core.outputs.lane, '');
 });
 
 test('a lane is one lowercase word', async () => {

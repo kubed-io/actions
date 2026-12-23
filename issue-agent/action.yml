@@ -152,15 +152,15 @@ inputs:
     default: ""
   live_messages:
     description: >
-      On the claude runner, n8n's pushes reach the running turn: the agent-flow channel and its
-      hooks, and the reply tool. Needs AGENT_FLOW_N8N_TOKEN and AGENT_FLOW_CALLBACK_URL.
+      On the claude runner, the runner's channel takes the flow's pushes into the running turn,
+      and the reply tool. Needs the channel's profile on the runner, nothing else.
     required: false
     default: "false"
   lane:
     description: >
-      With live_messages, the lane the channel names on its `live` and `ended` callbacks
-      (`lane`), one lowercase word: n8n keeps the turn's record by it (`renovate`: one turn per
-      repo). Empty: no lane, the record is the thread's.
+      With live_messages, the agent's name, one lowercase word: the channel's record is kept at
+      its address. `renovate` also tells the old callback (one turn per repo). Empty: no lane,
+      the record is the thread's.
     required: false
     default: ""
 
