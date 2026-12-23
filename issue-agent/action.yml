@@ -66,7 +66,10 @@ inputs:
     required: false
     default: "false"
   threads:
-    description: On a PR, give the agent `threads`, its answers to the unresolved review threads.
+    description: >
+      On a PR, give the agent `threads`, its answers to the unresolved review threads, which are
+      then posted. A `schema` with a `threads` of its own is given no second one: its
+      `output.threads` are the answers.
     required: false
     default: "true"
   session_key:
@@ -390,6 +393,7 @@ runs:
     env:
       NUMBER: ${{ steps.gather.outputs.number }}
       STRUCTURED_FILE: ${{ steps.read.outputs.structured_file }}
+      THREADS_FROM: ${{ steps.setup.outputs.threads_from }}
     with:
       retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
