@@ -21,8 +21,8 @@ function answerBody({ texts, runUrl, seen }) {
 }
 
 // what finished is kept, and its sessions' markers with it: their messages were answered
-function failureBody({ prompt, texts, runUrl, seen }) {
-  return `${failure({ prompt, runUrl, text: texts.join('\n\n') })}${texts.length ? markers(seen) : ''}`;
+function failureBody({ prompt, texts, boxes, runUrl, seen }) {
+  return `${failure({ prompt, runUrl, text: texts.join('\n\n') })}${boxes ? `\n\n${boxes}` : ''}${texts.length ? markers(seen) : ''}`;
 }
 
 function markers(seen) {
@@ -74,7 +74,7 @@ async function post({ github, context, core, env = process.env }) {
   if (parts.isFinal(dir)) return core.info('comment/end wrote the comment');
   const info = parts.commentOf(dir);
   if (!info) return;
-  const body = failureBody({ prompt: env.INPUT_PROMPT, texts: parts.partsOf(dir), runUrl: info.run_url, seen: parts.seenOf(dir) });
+  const body = failureBody({ prompt: env.INPUT_PROMPT, texts: parts.partsOf(dir), boxes: parts.boxesOf(dir), runUrl: info.run_url, seen: parts.seenOf(dir) });
   const data = await write({ github, context, number: info.number, known: info.comment_id, body });
   core.warning(`comment/end did not run: comment ${data.id} says so`);
 }
@@ -108,7 +108,9 @@ async function end({ github, context, core, env = process.env }) {
     return core.info('no step left a part: the placeholder is gone');
   }
   const seen = parts.seenOf(dir);
-  const bodyWith = (extra) => answerBody({ texts: extra ? [...texts, extra] : texts, runUrl: info.run_url, seen });
+  // the boxes close the answer whichever way it goes out: a tick is an edit of that post
+  const boxes = parts.boxesOf(dir);
+  const bodyWith = (extra) => answerBody({ texts: [...texts, extra, boxes].filter(Boolean), runUrl: info.run_url, seen });
   let said = parts.linesOf(dir);
   if (given.length) {
     said = lines.join(said, await lines.place({ github, context, core, number, comments: given, sha: (env.INPUT_REVIEW_SHA || '').trim() }));

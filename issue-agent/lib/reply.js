@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const { render } = require('./proposal');
+const { boxesOf } = require('./boxes');
 const path = require('path');
 
 function extractReply(messages) {
@@ -52,8 +53,9 @@ async function run({ core }) {
   const messages = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
   const { turns, cost, denials } = stats(messages);
   const structured = structuredOf(messages);
-  // the sub-issues it suggests close the reply, as boxes Dr K ticks (proposal.js)
-  const proposed = render(structured?.output?.sub_issues);
+  // the sub-issues it suggests close the reply, as boxes Dr K ticks (proposal.js); an output with
+  // `boxes` has them drawn with those, by comment.js
+  const proposed = boxesOf(structured?.output) ? '' : render(structured?.output?.sub_issues);
   const said = pick(extractReply(messages), structured);
   const text = proposed && said.trim() ? `${said.trimEnd()}\n\n${proposed}` : said;
   let structuredFile = '';

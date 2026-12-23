@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const reply = require('../reply');
+const proposal = require('../proposal');
 const fake = require('./fake');
 
 const user = (text) => ({ type: 'user', message: { content: [{ type: 'text', text }] } });
@@ -103,4 +104,34 @@ test('run falls back to the structured reply, from the result message', async ()
   await reply.run({ core });
   assert.equal(core.outputs.reply, 'Spec round 2 is up.');
   assert.deepEqual(core.failures, []);
+});
+
+// the reply `run` gives for an output, and what it was asked to say
+async function replyFor(output, said = 'Here is the split.') {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reply-'));
+  const file = path.join(tmp, 'e.json');
+  fs.writeFileSync(file, JSON.stringify([user('Hi'), { ...result, structured_output: { reply: said, output } }]));
+  Object.assign(process.env, { EXECUTION_FILE: file, RUNNER_TEMP: tmp });
+  const core = fake.core();
+  await reply.run({ core });
+  return core;
+}
+
+const SUB_ISSUES = [{ type: 'Feature', title: 'The reader', why: 'It merges on its own.' }];
+
+test('an output without boxes: its sub_issues close the reply as a proposal', async () => {
+  const core = await replyFor({ sub_issues: SUB_ISSUES });
+  assert.equal(core.outputs.reply, `Here is the split.\n\n${proposal.render(SUB_ISSUES)}`);
+});
+
+test('an output with boxes, even none, draws no proposal: its boxes are comment.js\'s', async () => {
+  for (const boxes of [[], [{ kind: 'acceptance' }]]) {
+    const core = await replyFor({ sub_issues: SUB_ISSUES, boxes });
+    assert.equal(core.outputs.reply, 'Here is the split.');
+  }
+});
+
+test('boxes are no reply: a turn that said nothing still fails', async () => {
+  const core = await replyFor({ boxes: [{ kind: 'acceptance' }] }, '');
+  assert.deepEqual(core.failures, ['the agent wrote no reply']);
 });

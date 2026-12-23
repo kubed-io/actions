@@ -75,6 +75,9 @@ under it, and the placeholder is deleted. Comments off the diff are listed in th
 review GitHub refuses goes once more with every comment in the body, and refused again, the
 answer is a plain comment that lists them.
 
+The [boxes](../issue-agent/#boxes) a turn offers come last in the answer, after `append` and any
+listed line comments, whether it goes as the comment or as a review's body.
+
 | Input | Default | Description |
 |---|---|---|
 | `github_token` | required | comment/start's |
@@ -129,6 +132,7 @@ line between, then the run link. Beside them:
 |---|---|---|
 | `comment.json` | comment/start | The first id, the number, the run link |
 | `seen.json` | issue-agent | Each session's seen marker, one per key; the next turn of that session starts after it |
+| `boxes.md` | issue-agent (an output with `boxes`) | The checkboxes that close the answer. One set: a later turn's replace it, with none too |
 | `lines.json` | issue-agent (`review: true`) | Line comments on one commit: `commit_id`, `inline` (on the diff), `outside` (off it) |
 | `final.json` | comment/end | Written: start's post does nothing |
 
