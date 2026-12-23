@@ -215,6 +215,8 @@ runs:
       TRUSTED_IDS: ${{ inputs.trusted || format('{0},{1}', env.CLAUDE_OWNER_ID, env.CLAUDE_TRUSTED_BOTS) }}
       SESSION_KEY: ${{ inputs.session_key }}
     with:
+      # a 5xx from GitHub (an outage of a few seconds) is tried again; a 4xx is not
+      retries: 3
       github-token: ${{ inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/gate.js`).run({ github, context, core });
@@ -243,6 +245,7 @@ runs:
       LIVE_MESSAGES: ${{ inputs.live_messages }}
       LANE: ${{ inputs.lane }}
     with:
+      retries: 3
       github-token: ${{ inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/setup.js`).run({ github, context, core });
@@ -262,6 +265,7 @@ runs:
       RESUMED: ${{ steps.setup.outputs.resumed }}
       COMMENT_ID: ${{ inputs.comment_id }}
     with:
+      retries: 3
       github-token: ${{ inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/thread.js`).run({ github, context, core });
@@ -290,6 +294,7 @@ runs:
       PROMPT: ${{ inputs.prompt_when == 'always' && inputs.prompt || '' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}${{ job.check_run_id && format('/job/{0}', job.check_run_id) || '' }}
     with:
+      retries: 3
       github-token: ${{ inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/comment.js`).run({ github, context, core });
@@ -355,6 +360,7 @@ runs:
     env:
       EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
     with:
+      retries: 3
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/reply.js`).run({ core });
 
@@ -365,6 +371,7 @@ runs:
       NUMBER: ${{ steps.gather.outputs.number }}
       STRUCTURED_FILE: ${{ steps.read.outputs.structured_file }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/notes.js`).run({ github, context, core });
@@ -376,6 +383,7 @@ runs:
       NUMBER: ${{ steps.gather.outputs.number }}
       STRUCTURED_FILE: ${{ steps.read.outputs.structured_file }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/threads.js`).run({ github, context, core });
@@ -391,6 +399,7 @@ runs:
       DIFF_FILE: ${{ github.workspace }}/${{ inputs.scratch_dir }}/diff.json
       HEAD_SHA: ${{ steps.gather.outputs.head_sha }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/review.js`).run({ github, context, core, exec });
@@ -418,6 +427,7 @@ runs:
       BLOB: ${{ github.server_url }}/${{ github.repository }}/blob/${{ steps.gather.outputs.head }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}${{ job.check_run_id && format('/job/{0}', job.check_run_id) || '' }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/comment.js`).run({ github, context, core });
@@ -444,6 +454,7 @@ runs:
       BLOB: ${{ github.server_url }}/${{ github.repository }}/blob/${{ steps.gather.outputs.head }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}${{ job.check_run_id && format('/job/{0}', job.check_run_id) || '' }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/comment.js`).run({ github, context, core });
@@ -460,6 +471,7 @@ runs:
       PROMPT: ${{ inputs.prompt_when == 'always' && inputs.prompt || '' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}${{ job.check_run_id && format('/job/{0}', job.check_run_id) || '' }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/comment.js`).run({ github, context, core });
@@ -474,6 +486,7 @@ runs:
       NUMBER: ${{ inputs.number || github.event.issue.number || github.event.pull_request.number }}
       COMMENT_ID: ${{ inputs.comment_id }}
     with:
+      retries: 3
       github-token: ${{ steps.fresh.outputs.token || inputs.github_token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/comment.js`).run({ github, context, core });
