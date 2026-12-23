@@ -10,7 +10,7 @@ const path = require('path');
 const { TAG, seenMarker, placeholderMarker } = require('./state');
 const { fillHeader, wikisOf, linkTo } = require('./header');
 const { settle } = require('./live');
-const { sectionOf } = require('./boxes');
+const { sectionOf, questionsOf } = require('./boxes');
 const parts = require('../../comment/lib/parts');
 
 const SPINNER = '<img src="https://github.com/user-attachments/assets/5ac382c7-e004-429b-8e35-7feb3e8f9c6f" width="14px" height="14px" style="vertical-align: middle; margin-left: 4px;" />';
@@ -113,17 +113,20 @@ async function run({ github, context, core }) {
     return;
   }
   let seen = { key: env.SESSION_KEY, through: env.THROUGH, id: env.THROUGH_ID };
-  const boxes = sectionOf(outputOf(env));
+  const output = outputOf(env);
+  const questions = questionsOf(output);
+  const boxes = sectionOf(output);
   if (env.MODE === 'part') {
     if (live) ({ seen } = await settle({ github, context, env, seen }));
     const dir = parts.dirOf(env, env.NUMBER);
     parts.addPart(dir, 'issue-agent', answer({ prompt: env.PROMPT, header: headerOf(env), text: env.REPLY }));
+    if (questions !== null) parts.addQuestions(dir, questions);
     if (boxes !== null) parts.addBoxes(dir, boxes);
     parts.addSeen(dir, seen);
     return;
   }
   if (live) ({ commentId: where.comment_id, seen } = await settle({ github, context, env, seen }));
-  const text = boxes ? `${env.REPLY.trimEnd()}\n\n${boxes}` : env.REPLY;
+  const text = [env.REPLY.trimEnd(), questions, boxes].filter(Boolean).join('\n\n');
   const body = () => reply({ prompt: env.PROMPT, header: headerOf(env), text, runUrl: env.RUN_URL, seen });
   let data;
   try {

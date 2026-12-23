@@ -62,7 +62,7 @@ The action wraps the `schema` it is given in its own:
 | `review` | `review: true`, on a PR | `comments[]`: `path`, `line` (and `start_line`), `body`, `suggestion`. |
 | `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
-| `output` | `schema` given | The fields `schema` asks for. Its `boxes` are drawn, see [Boxes](#boxes). |
+| `output` | `schema` given | The fields `schema` asks for. Its `open_questions` are listed and its `boxes` drawn, see [Open questions](#open-questions) and [Boxes](#boxes). |
 
 Beside the turn, in `{scratch_dir}/`: `context.md`, `notes.md`, and on a PR `pr.md`,
 `reviews.md`, `issues.md` (each linked issue with its agent's notes) and `diff.md` (every
@@ -148,6 +148,35 @@ The placeholder carries `<!-- issue-agent-placeholder {"run_id": N} -->`, since 
 under each in-flight reply: the answer and the failure note find it by that. The
 answer's seen marker covers the comments and reviews the hook handed over, but never one older
 that it did not, so the comment's own queued run finds nothing new and none is lost.
+
+## Open questions
+
+An output with an `open_questions` key ends the answer with them, each a line of text that a reply
+answers, above the [boxes](#boxes):
+
+```json
+{
+  "open_questions": [
+    { "text": "Which port?" },
+    { "text": "Does it need auth?", "from": 12 }
+  ]
+}
+```
+
+```markdown
+**Open questions** — answer in a reply
+
+- Which port?
+- Does it need auth? (#12)
+```
+
+- `from` is the sub-issue that asked. An entry without `text` is left out, and with none left
+  nothing is shown.
+- A question that the output's choice boxes ask in the same words is left to the boxes.
+- They go where the boxes go: in the comment or the review's body, by comment/end when it has
+  `comment_id`, and never in the `reply` output.
+- A parent's running list, kept on the parent issue and on its pull request, is
+  [issue-agent/questions](questions/action.yml)'s.
 
 ## Boxes
 

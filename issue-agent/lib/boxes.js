@@ -1,4 +1,5 @@
-// An output's `boxes`, what the agent offers its maintainer to tick, as the end of its answer: a
+// What an output asks of its maintainer, as the end of its answer: its `open_questions`, which a
+// reply answers, and under them its `boxes`, which a tick answers. The boxes are a
 // checkbox line for each and a hidden marker that lists them in the same order. Whatever reads a
 // tick (an edit of the comment, or of the review) pairs the marker's boxes with the last that
 // many checkbox lines above it, so the two must agree in number and order, and the format is a
@@ -79,4 +80,25 @@ function sectionOf(output) {
   return boxes && render(boxes);
 }
 
-module.exports = { boxesOf, render, sectionOf };
+const ASKED = '**Open questions** — answer in a reply';
+
+const fold = (text) => text.replace(/\s+/g, ' ').toLowerCase();
+
+// a line that opened with a task marker would be a checkbox, and only a box is one
+const untickable = (text) => text.replace(/^((?:(?:[-*+]|\d+[.)])\s+)*)\[(?=[ xX]\])/, '$1\\[');
+
+// The output's `open_questions`, listed above its boxes: each a line of text, which a reply
+// answers. Empty with none to list, null with no `open_questions` key. The envelope puts a
+// question with set answers in `boxes` instead, so one that drawn choice boxes ask is left to
+// them: a turn that gave it both ways still asks it once.
+function questionsOf(output) {
+  if (!output || typeof output !== 'object' || !Object.hasOwn(output, 'open_questions')) return null;
+  const boxed = new Set((boxesOf(output) || []).filter((b) => b.kind === 'choice').map((b) => fold(b.question)));
+  const lines = objects(output.open_questions)
+    .map((q) => ({ text: oneLine(q.text), from: Number.isSafeInteger(q.from) && q.from > 0 ? q.from : 0 }))
+    .filter((q) => q.text && !boxed.has(fold(q.text)))
+    .map((q) => `- ${untickable(shown(q.text))}${q.from ? ` (#${q.from})` : ''}`);
+  return lines.length ? `${ASKED}\n\n${lines.join('\n')}` : '';
+}
+
+module.exports = { boxesOf, render, sectionOf, questionsOf };

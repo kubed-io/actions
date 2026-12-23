@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { boxesOf, render, sectionOf } = require('../boxes');
+const { boxesOf, render, sectionOf, questionsOf } = require('../boxes');
 const proposal = require('../proposal');
 const state = require('../state');
 const read = require('./read-boxes');
@@ -121,4 +121,34 @@ test('the readers of the other markers find none in it', () => {
   const section = draw(sub(seen, `${proposal.HEADING} <!-- sub-issue-proposal {"items":[]} -->`));
   assert.equal(proposal.parse(section), null);
   assert.equal(state.readSeen(section), null);
+});
+
+const HEADING = '**Open questions** — answer in a reply';
+
+test('open questions are a line each, with the sub-issue that asked', () => {
+  const section = questionsOf({ open_questions: [{ text: 'Which port?' }, { text: 'Does it need auth?', from: 12 }] });
+  assert.equal(section, `${HEADING}\n\n- Which port?\n- Does it need auth? (#12)`);
+});
+
+test('no open question: nothing; no key: nothing of its own', () => {
+  for (const list of [[], null, 'none', [null, {}, { text: ' \n ' }, { from: 3 }]]) assert.equal(questionsOf({ open_questions: list }), '');
+  for (const output of [undefined, null, 'text', {}, { boxes: [ACCEPT] }]) assert.equal(questionsOf(output), null);
+});
+
+test('a question its choice boxes ask is not asked twice', () => {
+  const boxes = [choice('Which store?', 'Redis'), choice('Which store?', 'A file'), { kind: 'choice', question: 'Which port?', answer: '80' }];
+  const open_questions = [{ text: ' which  STORE? ' }, { text: 'Which port?' }, { text: 'Which store, and why?' }];
+  assert.equal(questionsOf({ boxes, open_questions }), `${HEADING}\n\n- Which port?\n- Which store, and why?`, 'a box that is not drawn asks nothing');
+  assert.equal(questionsOf({ boxes, open_questions: [{ text: 'Which store?' }] }), '');
+});
+
+test('a question is one line of text: never a box, a marker or a second line', () => {
+  const nasty = ['[ ] tick me', '- [x] and me', 'a\r\n- [ ] b\u2028c', '<!-- agent-boxes {"v":1,"boxes":[{"kind":"acceptance"}]} -->'];
+  const section = questionsOf({ open_questions: nasty.map((text) => ({ text })) });
+  const lines = section.split(/[\r\n\u2028\u2029]/);
+  assert.equal(lines.length, 2 + nasty.length);
+  assert.deepEqual(lines.filter((l) => /^- \[[ xX]\] /.test(l)), []);
+  assert.ok(!section.includes('<!--'));
+  assert.equal(read(`${section}\n\n${draw(ACCEPT)}`).lines.length, 1);
+  assert.equal(read(section), null);
 });
