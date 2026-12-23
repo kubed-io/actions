@@ -18,8 +18,9 @@ const FILES = new Set([
   'test/locations.test.js',
 ]);
 
-// `settings.json` or `schema.json` as a path segment, on a line that interpolates or joins
-const SEGMENT = /(^|[/'"`])(settings|schema)\.json/;
+// `settings.json` or `schema.json` as a path segment, or a file under `settings/` or `tasks/`, on a
+// line that interpolates or joins
+const SEGMENT = /(^|[/'"`])(settings|schema)\.json|\/(settings|tasks)\/[^'"`]*?\.json/;
 const JOINED = /\$\{|\$[A-Za-z_]|path\.(join|resolve)\(|\+\s*['"`]/;
 const builds = (line) => SEGMENT.test(line) && JOINED.test(line);
 
@@ -37,6 +38,8 @@ function* files(dir) {
 test('the check sees a path built from a name, and not a file name of its own', () => {
   assert.ok(builds("const settings = path.join(collection, agent, 'settings.json');"));
   assert.ok(builds('settings: ${{ env.CLAUDE_ROLES }}/${{ inputs.agent }}/settings.json'));
+  assert.ok(builds('settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/${{ inputs.agent }}.json'));
+  assert.ok(builds('schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/${{ inputs.task }}.json'));
   assert.ok(builds('schema="$ROLES/$AGENT/schema.json"'));
   assert.ok(!builds("path.join(env.RUNNER_TEMP, 'issue-agent-settings.json')"));
   assert.ok(!builds('path.join(dir, `${form}.schema.json`)'));

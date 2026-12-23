@@ -208,8 +208,9 @@ jobs:
         number: ${{ needs.route.outputs.number }}
         # a Feature's turn is the spec agent's, a Bug's the debug agent's
         # a turn that writes the spec (the `spec` label) runs as the spec-draft role, with the spec role's outputs
-        settings: ${{ env.CLAUDE_ROLES }}/${{ env.WRITES == 'true' && 'spec-draft' || needs.route.outputs.role }}/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/${{ needs.route.outputs.role }}/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/${{ env.WRITES == 'true' && 'spec-draft' || needs.route.outputs.role }}.json
+        # the role's task schema, by the agent flow's task names
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/${{ fromJSON('{"spec":"spec-turn","debug":"assess-bug","plan":"plan","code":"build","review":"review","renovate":"renovate"}')[needs.route.outputs.role] }}.json
         # n8n's dispatch makes the App the run's actor: Claude starts only for an allowed bot,
         # by login; the gate and the thread trust it by its bot's id
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,${{ steps.app.outputs.app-slug }}[bot]
@@ -622,8 +623,8 @@ jobs:
         scratch_cache: false
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ needs.handoff.outputs.pull_request }}
-        settings: ${{ env.CLAUDE_ROLES }}/plan/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/plan/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/plan.json
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/plan.json
         # n8n's dispatch makes the App the run's actor: Claude starts only for an allowed bot,
         # by login; the gate and the thread trust it by its bot's id
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,${{ steps.app.outputs.app-slug }}[bot]
@@ -792,7 +793,7 @@ jobs:
         scratch_cache: false
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ env.MAKE_NUMBER }}
-        settings: ${{ env.CLAUDE_ROLES }}/spec/settings.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/spec.json
         schema: ${{ steps.form.outputs.schema }}
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,${{ steps.app.outputs.app-slug }}[bot]
         # the tick's turn is on an `agent` issue; the `file` action may be on an unlabelled parent (R-SM29)

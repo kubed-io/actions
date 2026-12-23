@@ -159,8 +159,8 @@ jobs:
         scratch_cache: false
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ needs.route.outputs.number }}
-        settings: ${{ env.CLAUDE_ROLES }}/plan/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/plan/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/plan.json
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/plan.json
         header: "📄 Plan · [{{ output.plan_path }}]({{ link:output.plan_path }})"
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,kubed-io[bot]
         session_key: pr-${{ needs.route.outputs.number }}
@@ -350,8 +350,8 @@ jobs:
         scratch_cache: false
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ needs.route.outputs.number }}
-        settings: ${{ env.CLAUDE_ROLES }}/code/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/code/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/code.json
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/build.json
         prompt: ${{ needs.route.outputs.prompt }}
         prompt_when: ${{ needs.route.outputs.prompt_when }}
         # the plan approved: the planning drafts give way to the code

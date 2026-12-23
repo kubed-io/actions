@@ -224,8 +224,8 @@ jobs:
         scratch_cache: false
         github_token: ${{ github.token }}
         number: ${{ needs.route.outputs.number }}
-        settings: ${{ env.CLAUDE_ROLES }}/review/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/review/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/review.json
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/review.json
         prompt: ${{ env.REVIEW_PROMPT }}
         prompt_when: always
         header: ${{ needs.route.outputs.target == 'family' && env.FAMILY_HEADER || env.DEFAULT_HEADER }}
