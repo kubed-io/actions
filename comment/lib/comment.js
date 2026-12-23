@@ -21,8 +21,8 @@ function answerBody({ texts, runUrl, seen }) {
 }
 
 // what finished is kept, and its sessions' markers with it: their messages were answered
-function failureBody({ prompt, texts, runUrl, seen }) {
-  return `${failure({ prompt, runUrl, text: texts.join('\n\n') })}${texts.length ? markers(seen) : ''}`;
+function failureBody({ prompt, texts, boxes, runUrl, seen }) {
+  return `${failure({ prompt, runUrl, text: texts.join('\n\n') })}${boxes ? `\n\n${boxes}` : ''}${texts.length ? markers(seen) : ''}`;
 }
 
 function markers(seen) {
@@ -74,7 +74,7 @@ async function post({ github, context, core, env = process.env }) {
   if (parts.isFinal(dir)) return core.info('comment/end wrote the comment');
   const info = parts.commentOf(dir);
   if (!info) return;
-  const body = failureBody({ prompt: env.INPUT_PROMPT, texts: parts.partsOf(dir), runUrl: info.run_url, seen: parts.seenOf(dir) });
+  const body = failureBody({ prompt: env.INPUT_PROMPT, texts: parts.partsOf(dir), boxes: parts.boxesOf(dir), runUrl: info.run_url, seen: parts.seenOf(dir) });
   const data = await write({ github, context, number: info.number, known: info.comment_id, body });
   core.warning(`comment/end did not run: comment ${data.id} says so`);
 }
@@ -108,6 +108,7 @@ async function end({ github, context, core, env = process.env }) {
   }
   const seen = parts.seenOf(dir);
   const bodyWith = (extra) => answerBody({ texts: extra ? [...texts, extra] : texts, runUrl: info.run_url, seen });
+  const boxes = parts.boxesOf(dir);
   const said = parts.linesOf(dir);
   if (said?.inline.length) {
     const review = await lines.postReview({ github, context, core, number, lines: said, bodyWith });
@@ -116,12 +117,15 @@ async function end({ github, context, core, env = process.env }) {
       parts.finalize(dir, 0);
       core.setOutput('comment_id', '');
       core.setOutput('review_id', String(review.id));
+      // a tick is read from an edited comment, and a review's body is not one
+      if (boxes) core.warning('the answer is a review: its boxes were left out');
       return core.info(`review ${review.id}: ${texts.length} part(s), ${said.inline.length} line comment(s)`);
     }
   }
   // no review: any line comments are listed in the comment
   const all = said ? [...said.inline, ...said.outside] : [];
-  const body = bodyWith(lines.listed(all, said?.inline.length ? 'Line comments' : 'Outside the diff'));
+  const list = lines.listed(all, said?.inline.length ? 'Line comments' : 'Outside the diff');
+  const body = bodyWith([list, boxes].filter(Boolean).join('\n\n'));
   const data = await write({ github, context, number, known, body });
   parts.finalize(dir, data.id);
   core.setOutput('comment_id', String(data.id));

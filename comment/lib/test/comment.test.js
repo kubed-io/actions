@@ -7,6 +7,7 @@ const comment = require('../comment');
 const parts = require('../parts');
 const agent = require('../../../issue-agent/lib/comment');
 const state = require('../../../issue-agent/lib/state');
+const { sectionOf } = require('../../../issue-agent/lib/boxes');
 const fake = require('../../../issue-agent/lib/test/fake');
 
 const RUN = 'https://github.com/kubed-io/selenium-flow/actions/runs/7';
@@ -150,7 +151,7 @@ test('end with no part takes the spinner down and writes nothing', async () => {
 });
 
 // a PR's answer with line comments: one review, nothing else left in the thread
-async function answered({ lines, reviewRoute }) {
+async function answered({ lines, reviewRoute, boxes }) {
   const t = thread();
   const reviews = [];
   const base = t.github;
@@ -179,6 +180,7 @@ async function answered({ lines, reviewRoute }) {
   parts.addPart(dir, 'issue-agent', '**Verdict: changes requested**\n\nOne thing.');
   parts.addSeen(dir, { key: 'review-12', through: 't', id: '3' });
   if (lines) parts.addLines(dir, lines);
+  if (boxes) parts.addBoxes(dir, boxes);
   const out = fake.core();
   await comment.end({ github, context, core: out, env: e });
   return { t, reviews, out, dir, calls: github.calls };
@@ -242,6 +244,41 @@ test('only comments off the diff, or none: one comment, no review', async () => 
   assert.equal(none.out.outputs.review_id, '');
 });
 
+const BOXES = sectionOf({ boxes: [{ kind: 'acceptance' }] });
+
+test('the boxes come last: after every part, the append and the listed comments', async () => {
+  const t = thread();
+  const e = env({ INPUT_APPEND: 'Not committed.' });
+  const core = fake.core();
+  core.saveState = () => {};
+  await comment.start({ github: t.github, context, core, env: e });
+  const dir = parts.dirOf(e, 12);
+  parts.addBoxes(dir, BOXES);
+  parts.addPart(dir, 'issue-agent', 'Planned.');
+  parts.addSeen(dir, { key: 'plan', through: 't1', id: '1' });
+  await comment.end({ github: t.github, context, core: fake.core(), env: e });
+  assert.ok(t.comments[0].body.startsWith(`${state.TAG}\nPlanned.\n\nNot committed.\n\n${BOXES}\n\n<sub>[Run]`));
+  assert.deepEqual(state.readSeenFor(t.comments[0].body, 'plan'), { key: 'plan', through: 't1', id: '1' });
+
+  const off = await answered({ lines: { commit_id: 'abc', inline: [], outside: [OFF] }, boxes: BOXES });
+  assert.ok(off.t.comments[0].body.includes(`: Off it.\n\n${BOXES}\n\n<sub>[Run]`));
+});
+
+test('a review has no boxes, posted or posted again, and the log says so; refused twice, the comment has them', async () => {
+  const lines = { commit_id: 'abc', inline: [ON], outside: [OFF] };
+  const refused = () => Object.assign(new Error('Unprocessable'), { status: 422 });
+  const once = await answered({ lines, boxes: BOXES });
+  assert.ok(!once.reviews[0].body.includes('agent-boxes'));
+  assert.equal(once.out.notices.length, 1);
+
+  let tries = 0;
+  const again = await answered({ lines, boxes: BOXES, reviewRoute: () => (tries++ === 0 ? refused() : { id: 901 }) });
+  assert.ok(!again.reviews[0].body.includes('agent-boxes'));
+
+  const never = await answered({ lines, boxes: BOXES, reviewRoute: refused });
+  assert.ok(never.t.comments[0].body.includes(`${BOXES}\n\n<sub>[Run]`));
+});
+
 test('n8n moves it between the lookup and the edit: once more; with none left, a new comment', async () => {
   const t = thread();
   const e = env();
@@ -286,6 +323,23 @@ test('without comment/end, start\'s post turns the comment into the failure note
   parts.finalize(dir, 1);
   await assert.rejects(comment.end({ github: t.github, context, core: fake.core(), env: e }), /already written/);
   await assert.rejects(comment.end({ github: t.github, context, core: fake.core(), env: env({ INPUT_NUMBER: '13' }) }), /no comment\/start/);
+});
+
+test('the failure note keeps the boxes of a turn that finished, last', async () => {
+  const t = thread();
+  const e = env();
+  const core = fake.core();
+  core.saveState = (k, v) => { e[`STATE_${k}`] = v; };
+  await comment.start({ github: t.github, context, core, env: e });
+  const dir = parts.dirOf(e, 12);
+  parts.addPart(dir, 'issue-agent', 'Planned.');
+  parts.addBoxes(dir, BOXES);
+  parts.addSeen(dir, { key: 'plan', through: 't1', id: '1' });
+  await comment.post({ github: t.github, context, core: fake.core(), env: e });
+  const { body } = t.comments[0];
+  assert.ok(body.startsWith(`${state.TAG}\nPlanned.\n\n⚠️ I didn't finish this one.`));
+  assert.ok(body.includes(`for what went wrong.\n\n${BOXES}\n`));
+  assert.deepEqual(state.readSeenFor(body, 'plan'), { key: 'plan', through: 't1', id: '1' });
 });
 
 test('post with no state (start never posted) does nothing', async () => {

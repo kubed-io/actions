@@ -10,6 +10,7 @@ const path = require('path');
 const { TAG, seenMarker, placeholderMarker } = require('./state');
 const { fillHeader, wikisOf, linkTo } = require('./header');
 const { settle } = require('./live');
+const { sectionOf } = require('./boxes');
 const parts = require('../../comment/lib/parts');
 
 const SPINNER = '<img src="https://github.com/user-attachments/assets/5ac382c7-e004-429b-8e35-7feb3e8f9c6f" width="14px" height="14px" style="vertical-align: middle; margin-left: 4px;" />';
@@ -44,11 +45,16 @@ function failure({ prompt, runUrl, text }) {
   return `${TAG}\n${quote(prompt)}${said}⚠️ I didn't finish this one. [See the run](${runUrl}) for what went wrong.`;
 }
 
+// the schema's part of what the turn returned
+function outputOf(env) {
+  const structured = env.STRUCTURED_FILE && fs.existsSync(env.STRUCTURED_FILE) ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {};
+  return structured?.output;
+}
+
 // the workflow's template, filled from this run and the schema's output
 function headerOf(env) {
-  const structured = env.STRUCTURED_FILE && fs.existsSync(env.STRUCTURED_FILE) ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {};
   return fillHeader(env.HEADER, {
-    output: structured?.output,
+    output: outputOf(env),
     run_url: env.RUN_URL,
     session_id: env.SESSION_ID,
     number: env.NUMBER,
@@ -107,15 +113,18 @@ async function run({ github, context, core }) {
     return;
   }
   let seen = { key: env.SESSION_KEY, through: env.THROUGH, id: env.THROUGH_ID };
+  const boxes = sectionOf(outputOf(env));
   if (env.MODE === 'part') {
     if (live) ({ seen } = await settle({ github, context, env, seen }));
     const dir = parts.dirOf(env, env.NUMBER);
     parts.addPart(dir, 'issue-agent', answer({ prompt: env.PROMPT, header: headerOf(env), text: env.REPLY }));
+    if (boxes !== null) parts.addBoxes(dir, boxes);
     parts.addSeen(dir, seen);
     return;
   }
   if (live) ({ commentId: where.comment_id, seen } = await settle({ github, context, env, seen }));
-  const body = () => reply({ prompt: env.PROMPT, header: headerOf(env), text: env.REPLY, runUrl: env.RUN_URL, seen });
+  const text = boxes ? `${env.REPLY.trimEnd()}\n\n${boxes}` : env.REPLY;
+  const body = () => reply({ prompt: env.PROMPT, header: headerOf(env), text, runUrl: env.RUN_URL, seen });
   let data;
   try {
     ({ data } = await post(github, { ...where, body: body() }));

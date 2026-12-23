@@ -3,6 +3,7 @@
 //
 //   comment.json      comment/start's: the placeholder's first id and the run link
 //   parts/NN-name.md  a step's piece of the answer, markdown; joined in name order
+//   boxes.md          the boxes of the last turn that could offer some: they close the comment
 //   seen.json         the seen marker of each session that answered, in answer order
 //   lines.json        a step's line comments on the PR's diff: the answer goes as a review
 //   final.json        comment/end's: the comment is written, so start's post does nothing
@@ -55,6 +56,18 @@ function partsOf(dir) {
     .filter(Boolean);
 }
 
+// Beside the parts, not one of them: a comment has one set of boxes, under everything else in
+// it, and a review has none. A turn that offers none takes an earlier turn's down.
+function addBoxes(dir, text) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'boxes.md'), `${String(text).trim()}\n`);
+}
+
+function boxesOf(dir) {
+  const file = path.join(dir, 'boxes.md');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+}
+
 // one entry per session key: a later turn of the same session moves its own forward
 function addSeen(dir, seen, answered = new Date().toISOString()) {
   if (!seen?.through) return;
@@ -97,4 +110,4 @@ function isFinal(dir) {
   return fs.existsSync(path.join(dir, 'final.json'));
 }
 
-module.exports = { dirOf, open, commentOf, addPart, partsOf, addSeen, seenOf, addLines, linesOf, finalize, isFinal };
+module.exports = { dirOf, open, commentOf, addPart, partsOf, addBoxes, boxesOf, addSeen, seenOf, addLines, linesOf, finalize, isFinal };
