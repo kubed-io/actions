@@ -8,7 +8,7 @@ const path = require('path');
 const state = require('../state');
 const thread = require('../thread');
 const comment = require('../comment');
-const { sectionOf } = require('../boxes');
+const { sectionOf, questionsOf } = require('../boxes');
 const parts = require('../../../comment/lib/parts');
 const fake = require('./fake');
 
@@ -159,5 +159,35 @@ test('a task output\'s envelope: every kind of box is drawn as the contract\'s e
 
   const github = fake.github({ 'issues.updateComment': { id: 21 } });
   await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
-  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+  assert.ok(github.calls[0].params.body.includes(`\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+const ASKED = questionsOf(ENVELOPE);
+
+test('the open questions go with the boxes: beside the reply for comment/end, or above them in the reply\'s comment', async () => {
+  assert.equal(ASKED, '**Open questions** — answer in a reply\n\n- Which port?');
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  const dir = parts.dirOf(env, 12);
+  assert.deepEqual(parts.partsOf(dir), ['Planned.']);
+  assert.equal(parts.questionsOf(dir), ASKED);
+
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
+  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n${ASKED}\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+
+  const alone = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, { open_questions: ENVELOPE.open_questions }), alone);
+  assert.ok(alone.calls[0].params.body.includes(`Planned.\n\n${ASKED}\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+test('a turn with no open question takes an earlier turn\'s down; one without the key leaves them', async () => {
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  const dir = parts.dirOf(env, 12);
+  await comments({ ...env, STRUCTURED_FILE: answered({}, { commit_message: 'Build it' }).STRUCTURED_FILE });
+  assert.equal(parts.questionsOf(dir), ASKED);
+  await comments({ ...env, STRUCTURED_FILE: answered({}, { open_questions: [] }).STRUCTURED_FILE });
+  assert.equal(parts.questionsOf(dir), '');
+  assert.equal(parts.boxesOf(dir), EXAMPLE, 'the boxes are their own key\'s');
 });

@@ -59,11 +59,24 @@ test('the boxes are no part, and a later turn\'s replace them, with none too', (
   assert.equal(parts.boxesOf(dir), '');
 });
 
+test('the open questions are no part either, and a later turn\'s replace them', () => {
+  const dir = tmp();
+  parts.addQuestions(dir, 'first\n');
+  parts.addBoxes(dir, 'boxes');
+  assert.deepEqual(parts.partsOf(dir), []);
+  assert.equal(parts.questionsOf(dir), 'first');
+  assert.equal(parts.boxesOf(dir), 'boxes');
+  parts.addQuestions(dir, '');
+  assert.equal(parts.questionsOf(dir), '');
+  assert.equal(parts.boxesOf(dir), 'boxes');
+});
+
 test('a missing directory reads as nothing', () => {
   const dir = tmp();
   assert.deepEqual(parts.partsOf(dir), []);
   assert.deepEqual(parts.seenOf(dir), []);
   assert.equal(parts.boxesOf(dir), '');
+  assert.equal(parts.questionsOf(dir), '');
   assert.equal(parts.commentOf(dir), null);
   assert.equal(parts.isFinal(dir), false);
 });
