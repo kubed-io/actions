@@ -1,76 +1,115 @@
-// The checks report: what failed in this workflow run, written for the code agent and
-// uploaded as an artifact. Runs as the run's last job, after every check.
+// The checks report: what failed on a head, written for the code agent and uploaded as an
+// artifact. Run as a checks workflow's last job, after every check.
 //
-// report.md: per failed job, its failed steps, its failure and warning annotations, its
-// error lines, and the log up to its last error. report.json: the same, counted.
+// It reads the whole head, every check run on it and not only this run's, so its answer is the
+// failure summary the agent flow's n8n tool gives: both are built on failed-checks.js, the
+// shared core, a copy held equal to its source by test/failed-checks.test.js. report.json is
+// that answer; report.md is it written out. This job, still running, is counted as pending.
 
 const fs = require('fs');
 const path = require('path');
 
-const BAD = ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure'];
-const MAX_ERRORS = 40;
-const MAX_NOTES = 50;
-const TAIL = 150;
+const CORE = fs.readFileSync(path.join(__dirname, 'failed-checks.js'), 'utf8');
+const { pickFailures, summarise, FAILING } = new Function(`${CORE}\nreturn { pickFailures, summarise, FAILING };`)();
 
-// no timestamps, no colour codes: the report is read, not displayed. The tail is the lines
-// that led to the last error, before the post-job cleanup
-function trimLog(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''));
-  const errors = lines.filter((l) => l.includes('##[error]'));
-  let end = lines.findIndex((l) => l.startsWith('Post job cleanup.'));
-  if (end < 0) end = lines.length;
-  const last = lines.slice(0, end).findLastIndex((l) => l.includes('##[error]'));
-  const stop = last >= 0 ? last + 1 : end;
-  return { errors: errors.slice(0, MAX_ERRORS), tail: lines.slice(Math.max(0, stop - TAIL), stop) };
+// a commit id as GitHub writes it: SHA-1, or SHA-256 in a repository that uses it
+const SHA_OK = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+// the summary has room for this much
+const SUMMARY = 900000;
+
+// a refusal as the core takes one: GitHub's message, else the status, else the error's own
+function refusal(err) {
+  const said = err?.response?.data?.message;
+  return { error: { description: typeof said === 'string' && said ? said : err?.status ? `status ${err.status}` : err?.message || 'the request failed' } };
 }
 
-async function log(github, repo, job) {
-  try {
-    const { data } = await github.rest.actions.downloadJobLogsForWorkflowRun({ ...repo, job_id: job.id });
-    return trimLog(typeof data === 'string' ? data : Buffer.from(data).toString('utf8'));
-  } catch (err) {
-    return { errors: [`(log unavailable: ${err.message})`], tail: [] };
+const answered = (request) => request.then(({ data }) => data, refusal);
+
+// the job's log; octokit follows GitHub's redirect to storage
+async function logOf(github, repo, id) {
+  const got = await answered(github.rest.actions.downloadJobLogsForWorkflowRun({ ...repo, job_id: id }));
+  if (typeof got === 'string' || got?.error) return got;
+  return got == null ? '' : Buffer.from(got).toString('utf8');
+}
+
+// what was asked: a pull request, a commit, or else the event's head
+function askedOf(env, context) {
+  const number = String(env.NUMBER ?? '').trim();
+  const sha = String(env.SHA ?? '').trim();
+  const byNumber = number !== '' && number !== '0';
+  if (byNumber && sha) return { wrong: 'give number or sha, not both' };
+  if (byNumber) return /^[1-9][0-9]*$/.test(number) ? { number: Number(number) } : { wrong: 'number is not a positive whole number' };
+  if (sha) return SHA_OK.test(sha) ? { sha } : { wrong: 'sha is not a commit id in lower-case hex' };
+  return { sha: context.payload?.pull_request?.head?.sha || context.sha };
+}
+
+const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const longestTicks = (text) => Math.max(0, ...(String(text).match(/`+/g) || []).map((t) => t.length));
+// code that no backtick in it can close
+function code(s) {
+  const ticks = '`'.repeat(longestTicks(s) + 1);
+  const pad = /^`|`$/.test(s) ? ' ' : '';
+  return `${ticks}${pad}${s}${pad}${ticks}`;
+}
+function fence(lines) {
+  const ticks = '`'.repeat(Math.max(3, longestTicks(lines.join('\n')) + 1));
+  return [ticks, ...lines, ticks].join('\n');
+}
+
+function markdown(answer, failed) {
+  const blocks = [
+    `# Checks on ${answer.sha.slice(0, 7)}: ${failed ? `${failed} failed` : 'none failed'}`,
+    `${answer.passed} passed, ${answer.pending} still running.`,
+  ];
+  for (const f of answer.failed) {
+    blocks.push(`## ${f.name}: ${f.conclusion}`);
+    if (f.url) blocks.push(f.url);
+    if (f.title) blocks.push(oneLine(f.title));
+    if (f.annotations.length) {
+      const items = f.annotations.map((a) => {
+        const line = `- ${a.level} ${code(`${a.path}:${a.line}`)}${a.title ? ` ${oneLine(a.title)}` : ''}: ${oneLine(a.message)}`;
+        return a.details ? `${line}\n\n${fence(a.details.split(/\r?\n/))}` : line;
+      });
+      blocks.push('### Annotations', items.join(f.annotations.some((a) => a.details) ? '\n\n' : '\n'));
+    }
+    if (f.log.length) {
+      blocks.push('### The log, up to its last error');
+      if (f.step) blocks.push(`Step: ${code(f.step)}`);
+      blocks.push(fence(f.log));
+    }
+    if (f.note) blocks.push(`${f.note[0].toUpperCase()}${f.note.slice(1)}.`);
   }
-}
-
-async function notes(github, repo, job) {
-  try {
-    const all = await github.paginate(github.rest.checks.listAnnotations, { ...repo, check_run_id: job.id, per_page: 100 });
-    return all.filter((a) => a.annotation_level !== 'notice').slice(0, MAX_NOTES);
-  } catch { return []; }
+  if (answer.truncated.length) blocks.push('## Cut', answer.truncated.map((t) => `- ${t}`).join('\n'));
+  return `${blocks.join('\n\n')}\n`;
 }
 
 async function run({ github, context, core, env = process.env }) {
-  const { DIR, SHA } = env;
+  const asked = askedOf(env, context);
+  if (asked.wrong) return core.setFailed(asked.wrong);
   const repo = context.repo;
-  // every finished job but this one, which is still running
-  const jobs = (await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-    ...repo, run_id: context.runId, filter: 'latest', per_page: 100,
-  })).filter((j) => j.name !== context.job && j.status === 'completed');
-  const failed = jobs.filter((j) => BAD.includes(j.conclusion));
+  let sha = asked.sha;
+  if (asked.number) ({ data: { head: { sha } } } = await github.rest.pulls.get({ ...repo, pull_number: asked.number }));
 
-  const report = { sha: SHA, run: context.runId, passed: jobs.length - failed.length, failed: [] };
-  const md = [`# Checks on ${SHA.slice(0, 7)}: ${failed.length ? `${failed.length} failed` : 'all passed'}`, ''];
-  for (const job of failed) {
-    const [l, a] = await Promise.all([log(github, repo, job), notes(github, repo, job)]);
-    const steps = (job.steps || []).filter((s) => BAD.includes(s.conclusion)).map((s) => s.name);
-    report.failed.push({ name: job.name, conclusion: job.conclusion, url: job.html_url, steps, annotations: a.length });
-    md.push(`## ${job.name}: ${job.conclusion}`, '', job.html_url, '');
-    if (steps.length) md.push(`Failed steps: ${steps.join(', ')}`, '');
-    if (a.length) {
-      md.push('### Annotations', '');
-      for (const n of a) md.push(`- ${n.annotation_level} \`${n.path}:${n.start_line}\`${n.title ? ` ${n.title}` : ''}: ${n.message.replace(/\s+/g, ' ').slice(0, 500)}`);
-      md.push('');
-    }
-    if (l.errors.length) md.push('### Errors', '', '```', ...l.errors, '```', '');
-    if (l.tail.length) md.push('### The log, up to the error', '', '```', ...l.tail, '```', '');
-  }
-  if (!failed.length) md.push(`Every check passed (${jobs.length} jobs).`);
-  fs.mkdirSync(DIR, { recursive: true });
-  fs.writeFileSync(path.join(DIR, 'report.md'), md.join('\n') + '\n');
-  fs.writeFileSync(path.join(DIR, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-  await core.summary.addRaw(md.join('\n').slice(0, 900000)).write();
-  core.setOutput('failed', String(failed.length));
+  const { data: body } = await github.rest.checks.listForRef({ ...repo, ref: sha, filter: 'latest', per_page: 100 });
+  const picked = pickFailures(body, sha);
+  const reads = await Promise.all(picked.picks.map((p) => Promise.all([
+    answered(github.rest.checks.listAnnotations({ ...repo, check_run_id: p.id, per_page: 50 })),
+    logOf(github, repo, p.id),
+  ])));
+  const answer = {
+    repo: `${repo.owner}/${repo.repo}`,
+    number: asked.number || 0,
+    ...summarise(picked, reads.map(([a]) => a), reads.map(([, l]) => l)),
+  };
+  // every failed run read, the ones past the core's cap too
+  const failed = (body?.check_runs || []).filter((r) => r?.status === 'completed' && FAILING.includes(r.conclusion)).length;
+
+  const md = markdown(answer, failed);
+  fs.mkdirSync(env.DIR, { recursive: true });
+  fs.writeFileSync(path.join(env.DIR, 'report.md'), md);
+  fs.writeFileSync(path.join(env.DIR, 'report.json'), `${JSON.stringify(answer, null, 2)}\n`);
+  await core.summary.addRaw(md.slice(0, SUMMARY)).write();
+  core.setOutput('failed', String(failed));
 }
 
-module.exports = { run, trimLog };
+module.exports = { run };
