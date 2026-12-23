@@ -3,8 +3,8 @@ description: >
   Writes the comment comment/start opened, once: the parts the steps between left, in the
   order they ran, then the boxes the last turn offers, with a seen marker for each session that
   answered. With line comments on a PR's diff, the answer is one review instead, the comments
-  under it and no boxes, and the placeholder goes. No part, no comment: the placeholder
-  goes. Found by this run's marker, wherever n8n moved it.
+  under it, and the placeholder goes. No part, no comment: the placeholder goes. Found by
+  this run's marker, wherever n8n moved it.
 
 inputs:
   github_token:
@@ -20,6 +20,19 @@ inputs:
     default: ""
   append:
     description: Markdown added to the answer after the parts (a commit's `summary`, say); nothing when empty.
+    required: false
+    default: ""
+  review:
+    description: |
+      Line comments on the PR's diff, from a task's structured output, as JSON:
+      `{"comments": [{"path", "line", "start_line"?, "body", "suggestion"?}]}`. The answer is
+      then one review with them under it. Empty, `null` or no comments: nothing.
+    required: false
+    default: ""
+  review_sha:
+    description: >
+      The commit the comments in `review` were made on (issue-agent's `reviewed_sha`), which
+      needs `contents: read` on the token; the PR's head when empty.
     required: false
     default: ""
 

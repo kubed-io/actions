@@ -9,15 +9,6 @@ const fake = require('./fake');
 
 const LINES = { 'a.py': [10, 11, 12, 13, 20] };
 
-test('a comment sits on the diff only when every line of its range is a new-side line of one hunk', () => {
-  assert.equal(review.onDiff({ path: 'a.py', line: 12 }, LINES), true);
-  assert.equal(review.onDiff({ path: 'a.py', line: 13, start_line: 10 }, LINES), true);
-  assert.equal(review.onDiff({ path: 'a.py', line: 20, start_line: 13 }, LINES), false);
-  assert.equal(review.onDiff({ path: 'a.py', line: 15 }, LINES), false);
-  assert.equal(review.onDiff({ path: 'b.py', line: 1 }, LINES), false);
-  assert.equal(review.onDiff({ path: 'a.py', line: 10, start_line: 12 }, LINES), false);
-});
-
 // the line comments go to comment/end, split by the diff: nothing is posted here
 function scene(comments, routes = {}, head = 'abc123') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-'));

@@ -1,8 +1,8 @@
-// An output's `boxes`, what the agent offers its maintainer to tick, as the end of its comment: a
+// An output's `boxes`, what the agent offers its maintainer to tick, as the end of its answer: a
 // checkbox line for each and a hidden marker that lists them in the same order. Whatever reads a
-// tick (an edit of the comment) pairs the marker's boxes with the last that many checkbox lines
-// above it, so the two must agree in number and order, and the format is a contract:
-// test/fixtures/agent-boxes.md is its example.
+// tick (an edit of the comment, or of the review) pairs the marker's boxes with the last that
+// many checkbox lines above it, so the two must agree in number and order, and the format is a
+// contract: test/fixtures/agent-boxes.md is its example.
 
 const VERSION = 1;
 const ICON = { Feature: '✨', Bug: '🐛' };

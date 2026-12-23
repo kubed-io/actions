@@ -151,7 +151,8 @@ the reader's.
 
 - With `comment_id`, comment/end writes them under everything else in the comment; without it they
   close the reply's comment. They are never in the `reply` output.
-- An answer that goes as a review (line comments, `review: true`) has no boxes.
+- An answer that goes as a review (line comments) ends with them too, in the review's body: a
+  tick there is an edit of the review, not of a comment.
 - Each comment has its own: a later turn changes nothing in an older comment.
 - `sub_issues` in an output that has `boxes` are drawn as sub-issue boxes when `boxes` has none. In
   an output without the key they close the reply as a proposal, which

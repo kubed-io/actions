@@ -5,6 +5,7 @@ const path = require('path');
 const { boxesOf, render, sectionOf } = require('../boxes');
 const proposal = require('../proposal');
 const state = require('../state');
+const read = require('./read-boxes');
 
 // the box contract's example, byte for byte: the reader's tests hold the same one
 const FIXTURE = fs.readFileSync(path.join(__dirname, 'fixtures', 'agent-boxes.md'), 'utf8');
@@ -13,15 +14,6 @@ const ACCEPT = { kind: 'acceptance' };
 const choice = (question, answer, pick_one = true) => ({ kind: 'choice', question, answer, pick_one });
 const sub = (title, why = 'Why.', type = 'Feature') => ({ kind: 'sub-issue', title, why, type });
 const draw = (...boxes) => sectionOf({ boxes });
-
-// reads a comment's body as the contract tells the decider to
-function read(body) {
-  const m = body.match(/<!-- agent-boxes (\{.*\}) -->/);
-  if (!m) return null;
-  const { v, boxes } = JSON.parse(m[1]);
-  const lines = body.slice(0, m.index).split('\n').filter((l) => /^- \[[ xX]\] /.test(l)).slice(-boxes.length);
-  return { v, boxes, lines };
-}
 
 test('the contract\'s example is drawn byte for byte', () => {
   const section = draw(

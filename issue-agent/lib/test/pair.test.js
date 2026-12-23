@@ -133,3 +133,31 @@ test('an empty reply leaves no boxes', async () => {
   assert.deepEqual(core.failures, ['the agent wrote no reply']);
   assert.equal(parts.boxesOf(parts.dirOf(env, 12)), '');
 });
+
+// what a task of the runner's catalogue returns: its own keys and the envelope's `status`,
+// `boxes` and `open_questions`, a sub-issue both in `sub_issues` and as its box
+const ENVELOPE = {
+  report: 'The spec is ready.',
+  sub_issues: SUB_ISSUES,
+  status: 'working',
+  boxes: [
+    { kind: 'acceptance' },
+    { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
+    { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
+    { kind: 'sub-issue', ...SUB_ISSUES[0] },
+    { kind: 'choice', question: 'Which extras?', answer: 'Metrics', pick_one: false },
+    { kind: 'choice', question: 'Which extras?', answer: 'Tracing', pick_one: false },
+  ],
+  open_questions: [{ text: 'Which port?' }],
+};
+const EXAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'agent-boxes.md'), 'utf8').trimEnd();
+
+test('a task output\'s envelope: every kind of box is drawn as the contract\'s example, either way', async () => {
+  const env = answered({ MODE: 'part' }, ENVELOPE);
+  await comments(env);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), EXAMPLE);
+
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
+  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+});
