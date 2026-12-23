@@ -241,18 +241,6 @@ test('issuesFile leaves out a stranger comment on a linked issue', () => {
   assert.ok(!out.includes('Stranger text.'));
 });
 
-test('diffFiles numbers every new-side line, and lists the lines a comment may sit on', () => {
-  const files = [
-    { filename: 'a.py', status: 'modified', patch: '@@ -10,3 +10,4 @@ def f():\n ctx\n-old\n+new\n+more\n ctx2' },
-    { filename: 'img.png', status: 'added' },
-  ];
-  const { markdown, lineMap } = thread.diffFiles(files);
-  assert.deepEqual(lineMap, { 'a.py': [10, 11, 12, 13] });
-  assert.ok(markdown.includes('   11 +new'));
-  assert.ok(markdown.includes('      -old'));
-  assert.ok(markdown.includes('(no textual diff'));
-});
-
 test('an agent\'s review is its answer, like its comment; a stranger\'s copy of the tag is not', () => {
   const botUser = { login: 'kubed-io[bot]', id: 9, type: 'Bot' };
   assert.equal(thread.fromReview({ id: 1, user: botUser, submitted_at: 't', body: `${TAG}\nLooks good.` }, []).kind, 'agent');

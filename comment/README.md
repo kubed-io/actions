@@ -81,9 +81,40 @@ answer is a plain comment that lists them.
 | `number` | the event's | comment/start's |
 | `comment_id` | comment/start's | The last issue-agent's, for a comment with no run marker |
 | `append` | `""` | Markdown after the parts: a commit's `summary`, say |
+| `review` | `""` | Line comments, as JSON: see below |
+| `review_sha` | the PR's head | The commit they were made on: issue-agent's `reviewed_sha`, say |
 
 Outputs: `comment_id`, empty when the answer went as a review or no step said anything;
 `review_id`, the review the answer is the body of, when there were line comments.
+
+### Line comments
+
+A step leaves them beside its part (issue-agent's `review: true`), or the workflow hands them
+to `review` from any task whose schema asks for them:
+
+```yaml
+- uses: kubed-io/actions/comment/end@main
+  with:
+    github_token: ${{ steps.app.outputs.token }}
+    comment_id: ${{ steps.task.outputs.comment_id }}
+    review: ${{ toJSON(fromJSON(steps.task.outputs.output || '{}').review) }}
+    review_sha: ${{ steps.task.outputs.reviewed_sha }}
+```
+
+```json
+{"comments": [{"path": "a.py", "line": 12, "start_line": 10, "body": "Name this.", "suggestion": "total = 0"}]}
+```
+
+`start_line` and `suggestion` are optional; a suggestion replaces the lines it is on. Lines are
+the new side's.
+
+- Empty, `null` or no comments changes nothing, and reads no diff.
+- `comment/end` splits them by the PR's diff at `review_sha`. On an issue, or when the diff
+  cannot be read, they are all listed in the body.
+- A step's and the input's go in one review when they are on the same commit. On two, the review
+  is on the input's, and the step's are listed under their commit's name, never moved to lines
+  that may hold other text. When none of the input's is on the diff, the step's keep the review.
+- What is not JSON, or not a comment, is a warning, and the answer still goes out.
 
 ## Parts
 

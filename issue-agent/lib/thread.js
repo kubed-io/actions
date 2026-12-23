@@ -11,6 +11,7 @@ const { readBlock, stripBlocks, unwrap } = require('./notes');
 const { wroteLast, lastEdit } = require('./trusted');
 const { list, gql } = require('./util');
 const commentParts = require('../../comment/lib/parts');
+const { diffFiles } = require('../../comment/lib/diff');
 
 // a deleted account arrives as `user: null`; it is a ghost, never trusted
 const GHOST = { login: 'ghost', id: null, type: 'User' };
@@ -284,41 +285,6 @@ function issuesFile(linked, trust) {
   return `${lines.join('\n')}\n`;
 }
 
-// The PR's diff with every new-side line numbered, so a review cites lines it read, and
-// the lines a review comment may sit on (GitHub's RIGHT side, per file).
-function diffFiles(files) {
-  const lines = ['# Diff', '', 'New-side line numbers on the left: a review comment\'s `line` is one of these.', ''];
-  const lineMap = {};
-  for (const f of files) {
-    lines.push(`## \`${f.filename}\` (${f.status})`, '');
-    if (!f.patch) {
-      lines.push('(no textual diff: binary, too large, or renamed only)', '');
-      continue;
-    }
-    const allowed = [];
-    let n = 0;
-    lines.push('```diff');
-    for (const l of f.patch.split('\n')) {
-      const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-      if (hunk) {
-        n = Number(hunk[1]);
-        lines.push(l);
-      } else if (l.startsWith('-')) {
-        lines.push(`      ${l}`);
-      } else if (l.startsWith('\\')) {
-        lines.push(`      ${l}`);
-      } else {
-        allowed.push(n);
-        lines.push(`${String(n).padStart(5)} ${l}`);
-        n += 1;
-      }
-    }
-    lines.push('```', '');
-    lineMap[f.filename] = allowed;
-  }
-  return { markdown: `${lines.join('\n')}\n`, lineMap };
-}
-
 async function pullFiles(github, { owner, repo, number, trust, dir }) {
   const at = { owner, repo, pull_number: number, per_page: 100 };
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
@@ -411,5 +377,5 @@ async function run({ github, context, core }) {
 
 module.exports = {
   isTrusted, fromIssue, fromComment, fromReview, sortByTime, lastSeen, pendingSeen, unseen, turn,
-  content, brief, strip, specLines, partOf, closes, contextFile, prFile, reviewsFile, issuesFile, diffFiles, prompts, run,
+  content, brief, strip, specLines, partOf, closes, contextFile, prFile, reviewsFile, issuesFile, prompts, run,
 };
