@@ -133,9 +133,9 @@ const THREADS = {
   },
 };
 
-// The action's own fields, with the role's schema as `output`. The role's $defs move to
+// The action's own fields, with the output schema as `output`. Its $defs move to
 // the root, where its `#/$defs/…` references still point.
-function envelope({ role, review, threads }) {
+function envelope({ outputSchema, review, threads }) {
   const properties = {
     reply: { type: 'string', description: 'Your answer to the person, markdown, posted exactly as written.' },
     notes: { type: 'string', description: 'Your notes on this thread, whole, every turn: what the next run, or the pull request after this issue, starts from.' },
@@ -144,8 +144,8 @@ function envelope({ role, review, threads }) {
   const schema = { type: 'object', additionalProperties: false, properties, required };
   if (review) properties.review = REVIEW;
   if (threads) properties.threads = THREADS;
-  if (role) {
-    const { $defs, definitions, $schema, ...rest } = role;
+  if (outputSchema) {
+    const { $defs, definitions, $schema, ...rest } = outputSchema;
     properties.output = rest;
     if ((rest.required || []).length) required.push('output');
     if ($defs) schema.$defs = $defs;
@@ -262,11 +262,11 @@ async function run({ github, context, core }) {
     }
   }
 
-  const roleText = fileOr(env.SCHEMA);
-  const role = roleText ? JSON.parse(roleText) : null;
+  const schemaText = fileOr(env.SCHEMA);
+  const outputSchema = schemaText ? JSON.parse(schemaText) : null;
   const on = (v, dflt) => (v === '' || v == null ? dflt : v === 'true');
   const schema = JSON.stringify(envelope({
-    role,
+    outputSchema,
     review: isPr && on(env.REVIEW, false),
     threads: isPr && on(env.THREADS, true),
   }));

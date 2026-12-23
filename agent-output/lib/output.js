@@ -10,8 +10,8 @@ const fs = require('fs');
 // the runner hands off nothing larger, so the output is dropped and its size said instead
 const LIMIT = 256 * 1024;
 
-// GitHub's names are case-insensitive: one agent has one address however it was typed
-const addressOf = (repository, name) => `${repository.split('/').pop().toLowerCase()}/${name}`;
+// GitHub's names are case-insensitive: one agent has one address however it was typed, all lower case
+const addressOf = (repository, name) => `${repository.split('/').pop()}/${name}`.toLowerCase();
 
 const whole = (value) => (/^[1-9][0-9]*$/.test(String(value ?? '').trim()) ? Number(value) : null);
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -58,22 +58,22 @@ test('an agent file becomes one --agents entry: frontmatter fields, the body as 
   assert.deepEqual(setup.toAgent(setup.parseAgent('Just a prompt.', 'info')), { info: { prompt: 'Just a prompt.', description: 'info' } });
 });
 
-test('the envelope: reply and notes always; the toggles add theirs; the role is output', () => {
+test('the envelope: reply and notes always; the toggles add theirs; the output schema is output', () => {
   const bare = setup.envelope({});
   assert.deepEqual(bare.required, ['reply', 'notes']);
   assert.deepEqual(Object.keys(bare.properties), ['reply', 'notes']);
   assert.equal(bare.additionalProperties, false);
 
-  const role = { type: 'object', properties: { commit_message: { $ref: '#/$defs/msg' } }, required: ['commit_message'], $defs: { msg: { type: 'string' } } };
-  const full = setup.envelope({ role, review: true, threads: true });
+  const outputSchema = { type: 'object', properties: { commit_message: { $ref: '#/$defs/msg' } }, required: ['commit_message'], $defs: { msg: { type: 'string' } } };
+  const full = setup.envelope({ outputSchema, review: true, threads: true });
   assert.deepEqual(Object.keys(full.properties), ['reply', 'notes', 'review', 'threads', 'output']);
   assert.deepEqual(full.required, ['reply', 'notes', 'output']);
-  // the role's $defs move to the root, where its #/$defs references point
+  // the output schema's $defs move to the root, where its #/$defs references point
   assert.deepEqual(full.$defs, { msg: { type: 'string' } });
   assert.equal(full.properties.output.$defs, undefined);
   assert.deepEqual(full.properties.review.properties.comments.items.required, ['path', 'line', 'body']);
 
-  const optional = setup.envelope({ role: { type: 'object', properties: { x: { type: 'string' } } } });
+  const optional = setup.envelope({ outputSchema: { type: 'object', properties: { x: { type: 'string' } } } });
   assert.deepEqual(optional.required, ['reply', 'notes']);
 });
 
@@ -330,7 +330,7 @@ test('a lane is one lowercase word', async () => {
   }
 });
 
-// a role's settings on the claude runner: the plugin to turn on and the agent to run
+// a settings file's keys on the claude runner: the plugin to turn on and the agent to run
 const ROLE = { agent: 'kubed-runner:plan', enabledPlugins: { 'kubed-runner@talent-show': true }, disableClaudeAiConnectors: true };
 
 test('mergeSettings: the job\'s settings, with the channel\'s hooks added after its own', () => {
@@ -356,7 +356,7 @@ test('settings, a file: passed as the one --settings file, unchanged', async () 
   assert.ok(!core.outputs.args.includes('--agent'));
 });
 
-test('settings with live messages: one file, the role\'s keys and the channel\'s hooks', async () => {
+test('settings with live messages: one file, the settings file\'s keys and the channel\'s hooks', async () => {
   const { tmp } = await runWith({ LIVE_MESSAGES: 'true', SETTINGS: JSON.stringify(ROLE) });
   const merged = JSON.parse(fs.readFileSync(path.join(tmp, 'issue-agent-settings.json'), 'utf8'));
   assert.deepEqual(merged, { ...ROLE, ...setup.hookSettings() });

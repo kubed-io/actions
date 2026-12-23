@@ -117,6 +117,7 @@ test('the address when the input is empty: <repository name>/<agent>[-<number>],
   assert.equal(body({ repo: 'kubed-io/Quick-MCP', number: '0' }).address, 'quick-mcp/spec');
   assert.equal(body({ repo: 'kubed-io/Quick-MCP', number: '' }).address, 'quick-mcp/spec');
   assert.equal(body({ address: 'given/one' }).address, 'given/one');
+  assert.equal(body({ repo: 'kubed-io/Quick-MCP', agent: 'Spec' }).address, 'quick-mcp/spec-235');
 });
 
 test('over 256 KiB: output null and oversize, with a warning', async () => {
