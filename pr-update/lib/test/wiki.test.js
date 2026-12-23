@@ -97,7 +97,7 @@ function api(r, over = {}) {
   return github;
 }
 
-const go = (r, github, env = ENV) => pr.update({ github, core: fake.core(), exec, owner: 'kubed-io', repo: 'x', base: 'issue-16', root: r.checkout, env });
+const go = (r, github, env = ENV, over = {}) => pr.update({ github, core: fake.core(), exec, owner: 'kubed-io', repo: 'x', base: 'issue-16', root: r.checkout, env, ...over });
 // a run at another time: its clock is not the merge's
 const at = (secs) => ({ ...ENV, GIT_AUTHOR_DATE: `@${secs} +0000`, GIT_COMMITTER_DATE: `@${secs} +0000` });
 const called = (github, name) => github.calls.filter((c) => c.name === name);
@@ -148,6 +148,18 @@ test("a passage both sides changed is merged with conflict markers onto the PR's
     client_payload: { pull_request: 41, reason: 'conflict', base: 'issue-16', paths: 'docs/design.md', wiki: 'docs/design.md' } }]);
   // the labels were the run's own refs, gone afterwards
   assert.equal(sh(r.checkout, 'for-each-ref', 'refs/wiki/'), '');
+});
+
+test('branch-update, wiki markers: a conflict whose merge is made, so its head is the merge', async () => {
+  const r = repos({
+    base: { 'design.md': edit(DESIGN, 'The flow delivers material.', 'The flow delivers material and bundles.') },
+    mine: { 'design.md': edit(DESIGN, 'The flow delivers material.', 'The flow delivers material to plugins.') },
+  });
+  const github = api(r);
+  await go(r, github, ENV, { event: 'branch-update' });
+  assert.deepEqual(called(github, 'repos.createDispatchEvent').map((c) => c.params), [{ owner: 'kubed-io', repo: 'x', event_type: 'branch-update',
+    client_payload: { pull_request: 41, branch: 'issue-21', base: 'issue-16', base_sha: sh(r.checkout, 'rev-parse', 'refs/remotes/origin/issue-16'), head_sha: 'merge41',
+      state: 'conflict', paths: 'docs/design.md', wiki: 'docs/design.md' } }]);
 });
 
 test("the wiki's master and the base's wiki branch are untouched: only the PR's wiki branch moves", async () => {
