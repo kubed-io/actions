@@ -106,7 +106,7 @@ when the look fails, with a warning.
 | `actions_token` | `""` | May read actions: the look for a make job in flight |
 | `owner` | | The owner's user id |
 | `app` | | The App's bot's user id |
-| `prompts` | `/mcp__superpowers__superpowers_` | |
+| `prompts` | `/mcp__ultrapowers__ultrapowers_` | |
 
 Outputs: `stage` (`spec`, `handoff`, `file`, `none`), `why`, `number`, `family`, `change`,
 `plan`, `title`, `label`, `role`, `writes`, `prompt`, `prompt_when`, `takeover`, `session`,

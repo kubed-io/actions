@@ -110,7 +110,7 @@ jobs:
           echo "wanted=true"
           echo "head=${head}"
           echo "subject=${subject}"
-          echo "prompt=/mcp__plugin_kubed-runner_superpowers__superpowers_renovate-${REASON}"
+          echo "prompt=/mcp__plugin_kubed-runner_ultrapowers__ultrapowers_renovate-${REASON}"
           echo "prompt_when=${when}"
         } >> "$GITHUB_OUTPUT"
 

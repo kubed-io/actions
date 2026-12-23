@@ -25,7 +25,7 @@ inputs:
   prompts:
     description: What the kb prompts' names follow, as slash commands.
     required: false
-    default: /mcp__superpowers__superpowers_
+    default: /mcp__ultrapowers__ultrapowers_
 
 outputs:
   stage:
