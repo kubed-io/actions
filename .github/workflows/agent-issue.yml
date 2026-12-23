@@ -105,7 +105,7 @@ jobs:
       with:
         actions_token: ${{ steps.app.outputs.token }}
         # the kubed-runner plugin's superpowers server: its prompts' slash names
-        prompts: /mcp__plugin_kubed-runner_superpowers__superpowers_
+        prompts: /mcp__plugin_kubed-runner_superpowers__ultrapowers_
         owner: "4399427"
         app: "235398881"
 
@@ -612,7 +612,7 @@ jobs:
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ needs.handoff.outputs.pull_request }}
         live: true
-        prompt: /mcp__plugin_kubed-runner_superpowers__superpowers_spec-approved
+        prompt: /mcp__plugin_kubed-runner_superpowers__ultrapowers_spec-approved
 
     - name: Plan Agent
       id: agent
@@ -627,7 +627,7 @@ jobs:
         # n8n's dispatch makes the App the run's actor: Claude starts only for an allowed bot,
         # by login; the gate and the thread trust it by its bot's id
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,${{ steps.app.outputs.app-slug }}[bot]
-        prompt: /mcp__plugin_kubed-runner_superpowers__superpowers_spec-approved
+        prompt: /mcp__plugin_kubed-runner_superpowers__ultrapowers_spec-approved
         # the PR's opening post is always new, so a quiet prompt would never be sent
         prompt_when: always
         header: "📄 Plan · [{{ output.plan_path }}]({{ link:output.plan_path }})"
@@ -799,7 +799,7 @@ jobs:
         opt_in_label: ${{ needs.accept.outputs.ok == 'true' && 'agent' || needs.route.outputs.opt_in_label || 'agent' }}
         # a `file` action's comes from the route, with its ask on a line of its own
         prompt: >-
-          ${{ needs.route.outputs.prompt || format('/mcp__plugin_kubed-runner_superpowers__superpowers_make-sub-issue {0}: {1}',
+          ${{ needs.route.outputs.prompt || format('/mcp__plugin_kubed-runner_superpowers__ultrapowers_make-sub-issue {0}: {1}',
           needs.accept.outputs.type, needs.accept.outputs.title) }}
         prompt_when: always
         # the parent's session: it decides what the sub-issue is (R-SM15)

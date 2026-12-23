@@ -45,7 +45,7 @@ GitHub's event data can vouch for a sender before a runner starts. The token nee
 | `copilot` | `175728472` | Copilot's reviewer: its reviews are code turns |
 | `branch_prefix` | `issue-` | |
 | `label` | `plan approved` | |
-| `prompts` | `/mcp__superpowers__superpowers_` | |
+| `prompts` | `/mcp__superpowers__ultrapowers_` | |
 
 A downstream PR (spec 2026-11-24 upstream releases) carries the epic's marker,
 `<!-- upstream: <owner>/<repo>#<P> -->`, as a line of its body. The route reads its issue (the

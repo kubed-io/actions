@@ -147,8 +147,8 @@ jobs:
       # the turn's words are a kb prompt (superpowers library): a sub-issue's has its own
       REVIEW_PROMPT: >-
         ${{ needs.route.outputs.target == 'family' &&
-          '/mcp__plugin_kubed-runner_superpowers__superpowers_review-sub-issue' ||
-          '/mcp__plugin_kubed-runner_superpowers__superpowers_review' }}
+          '/mcp__plugin_kubed-runner_superpowers__ultrapowers_review-sub-issue' ||
+          '/mcp__plugin_kubed-runner_superpowers__ultrapowers_review' }}
       # the reply's header: a sub-issue's adds its summary for the parent, between markers
       # review-route reads it back from
       DEFAULT_HEADER: "**Verdict: {{ output.verdict }}**"

@@ -6,7 +6,7 @@ const fake = require('../../../issue-agent/lib/test/fake');
 const DRK = 4399427;
 const APP = 235398881;
 const COPILOT = 175728472;
-const P = '/mcp__superpowers__superpowers_';
+const P = '/mcp__superpowers__ultrapowers_';
 const ENV = { OWNER_ID: String(DRK), APP_ID: String(APP), COPILOT_ID: String(COPILOT), PREFIX: 'issue-', LABEL: 'plan approved', PROMPTS: P };
 
 const ISSUE_URL = 'https://api.github.com/repos/kubed-io/selenium-flow/issues/7';

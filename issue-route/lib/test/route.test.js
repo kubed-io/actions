@@ -5,7 +5,7 @@ const fake = require('../../../issue-agent/lib/test/fake');
 
 const DRK = 4399427;
 const APP = 235398881;
-const P = '/mcp__superpowers__superpowers_';
+const P = '/mcp__superpowers__ultrapowers_';
 const ENV = { OWNER_ID: String(DRK), APP_ID: String(APP), PROMPTS: P, GITHUB_WORKFLOW_REF: 'kubed-io/selenium-flow/.github/workflows/agent-issue.yml@refs/heads/main', ACTIONS_TOKEN: 'ghs_actions' };
 const ISSUE_URL = 'https://api.github.com/repos/kubed-io/selenium-flow/issues/5';
 const OPTED_IN = ['agent'];
@@ -201,7 +201,7 @@ test('a native event, or another dispatch, is nothing: only n8n sends turns', as
   }
 });
 
-const SUB = '/mcp__superpowers__superpowers_sub-issue';
+const SUB = '/mcp__superpowers__ultrapowers_sub-issue';
 const answered = [{ user: { id: APP, type: 'Bot' }, body: '<!-- issue-agent -->\nDone.' }];
 
 test("a sub-issue's turn is its family's: the top issue's session and queue", async () => {
