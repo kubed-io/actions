@@ -202,8 +202,8 @@ jobs:
         comment_id: ${{ steps.comment.outputs.comment_id }}
         github_token: ${{ steps.app.outputs.token }}
         number: ${{ github.event.client_payload.pull_request }}
-        settings: ${{ env.CLAUDE_ROLES }}/renovate/settings.json
-        schema: ${{ env.CLAUDE_ROLES }}/renovate/schema.json
+        settings: ${{ env.CLAUDE_KUBED_RUNNER }}/settings/renovate.json
+        schema: ${{ env.CLAUDE_KUBED_RUNNER }}/tasks/renovate.json
         # the turn's words are a kb prompt (superpowers library), by the dispatch's reason
         prompt: ${{ steps.pr.outputs.prompt }}
         prompt_when: ${{ steps.pr.outputs.prompt_when }}

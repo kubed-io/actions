@@ -129,14 +129,13 @@ jobs:
 **Agents and settings.** These are the old workflows, to go when their callers go: they still
 find settings by a folder layout, which no action assumes. An agent's definition is one of the
 kubed-runner plugin's agent files in kubed-io/talent-show (`plugins/kubed-runner/agents/`): who
-it is and how it works. The agent collection is the folder beside them,
-`plugins/kubed-runner/roles/` (`spec`, `spec-draft`, `plan`, `code`, `review`, `debug`,
-`renovate`). Each of its folders holds a `settings.json`, which picks an agent definition and
-the tools a job runs it with (`permissions.allow` and `deny`), and may hold a `schema.json`, an
-output schema. The schema is a separate choice: two settings can share an agent definition, and
-a turn can answer to any schema, or none. The claude runner sets `CLAUDE_ROLES` to that folder
-in its talent-show marketplace clone, and each of these workflows hands issue-agent its agent's
-`settings.json` and `schema.json` from there, by path.
+it is and how it works. Beside them, `plugins/kubed-runner/settings/<agent>.json` (`spec`,
+`spec-draft`, `plan`, `code`, `review`, `debug`, `renovate`) picks an agent definition and the
+tools a job runs it with (`permissions.allow` and `deny`), and `plugins/kubed-runner/tasks/<task>.json`
+is a task's output schema, named for the task. The schema is a separate choice: two settings can
+share an agent definition, and a turn can answer to any schema, or none. The claude runner sets
+`CLAUDE_KUBED_RUNNER` to the plugin's folder in its talent-show marketplace clone, and each of
+these workflows hands issue-agent its settings and schema from there, by path.
 
 Their jobs on the `claude` runner run for a `repository_dispatch` only, which always runs the
 caller on the default branch: the runner group lists these files, so no branch's caller reaches
