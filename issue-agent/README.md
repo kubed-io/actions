@@ -209,6 +209,7 @@ maintainer to tick:
 |---|---|---|
 | `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
 | `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
+| `idea` | `title`, `why`, `type` (`Feature` or `Task`), and the `body` its issue is filed with | An issue to file that stands alone. `body` is not in the comment: what reads the tick has it from the output |
 | `acceptance` | | "Approve this", when the output's `status` is `ready`, `schema` offers this kind and the issue is no epic |
 
 ```json
@@ -222,7 +223,7 @@ maintainer to tick:
 }
 ```
 
-Choices come first, by question, then sub-issues, then the acceptance box. A box without a key it
+Choices come first, by question, then sub-issues, then ideas, then the acceptance box. A box without a key it
 needs is left out. The acceptance box is drawn when the output's `status` is `ready` and `schema`
 offers the kind, with an item of `boxes.items` whose `kind` is the `const` `acceptance`. Such a
 task's `ready` output has one whether it listed one or not. With no `schema`, a schema without the
@@ -234,7 +235,7 @@ lists the boxes in the order of their lines, so what reads a tick needs no text 
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is
 the reader's.
 
-A choice may also have a `question_key` and a `key`, and a sub-issue a `key`: names that stay the
+A choice may also have a `question_key` and a `key`, and a sub-issue or an idea a `key`: names that stay the
 same when a later answer asks or offers the same again. The marker carries them, and no line shows
 them, so what reads a tick can tell the same option in two comments.
 

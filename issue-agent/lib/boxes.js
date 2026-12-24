@@ -7,6 +7,7 @@
 
 const VERSION = 1;
 const ICON = { Feature: '✨', Bug: '🐛' };
+const IDEA_ICON = { Feature: '✨', Task: '🔧' };
 
 // U+2028 and U+2029 too: JavaScript's `^` matches after them, which would make a line to count
 const oneLine = (value) => (typeof value === 'string' ? value.replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ').trim() : '');
@@ -41,6 +42,15 @@ function subIssuesOf(list) {
     .filter((i) => i.title && i.why && Object.hasOwn(ICON, i.type));
 }
 
+// an idea's `body`, the write-up its issue is filed with, stays in the output: whatever files it has
+// it from there, and a comment has no room for several
+function ideasOf(list) {
+  return list
+    .filter((i) => i.kind === 'idea')
+    .map((i) => ({ kind: 'idea', title: oneLine(i.title), why: oneLine(i.why), type: i.type, ...keysOf(i, 'key') }))
+    .filter((i) => i.title && i.why && Object.hasOwn(IDEA_ICON, i.type));
+}
+
 const objects = (list) => (Array.isArray(list) ? list.filter((i) => i && typeof i === 'object') : []);
 
 // Whether a task's ready answer waits for an approval: its output schema says so by offering the
@@ -65,17 +75,19 @@ function boxesOf(output, approves = false) {
   const proposed = offered.length ? offered : subIssuesOf(objects(output.sub_issues));
   const accept = approves && output.status === 'ready' && !proposed.length;
   if (!accept && !Object.hasOwn(output, 'boxes')) return null;
-  return [...choicesOf(list), ...proposed, ...(accept ? [{ kind: 'acceptance' }] : [])];
+  return [...choicesOf(list), ...proposed, ...ideasOf(list), ...(accept ? [{ kind: 'acceptance' }] : [])];
 }
 
 function headingOf(box) {
   if (box.kind === 'choice') return `**${shown(box.question)}** ${box.pick_one ? 'Pick one.' : 'Pick any.'}`;
+  if (box.kind === 'idea') return '**Ideas** — tick one to file it as an issue of its own';
   return box.kind === 'sub-issue' ? '**Sub-issues** — tick one to file it' : '**Ready?**';
 }
 
 function lineOf(box) {
   if (box.kind === 'choice') return `- [ ] ${shown(box.answer)}`;
   if (box.kind === 'sub-issue') return `- [ ] ${ICON[box.type]} ${box.type}: ${shown(box.title)} — ${shown(box.why)}`;
+  if (box.kind === 'idea') return `- [ ] ${IDEA_ICON[box.type]} ${box.type}: ${shown(box.title)} — ${shown(box.why)}`;
   return '- [ ] Approve this';
 }
 

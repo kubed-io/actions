@@ -53,6 +53,15 @@ test('each kind alone is its own block and the marker', () => {
   assert.ok(draw(sub('It breaks', 'It is on its own.', 'Bug')).startsWith('**Sub-issues** — tick one to file it\n\n- [ ] 🐛 Bug: It breaks — It is on its own.\n\n<!-- agent-boxes '));
 });
 
+test('an idea is a box of its own under the choices, and its write-up is left out of the comment', () => {
+  const idea = { kind: 'idea', title: 'Shard by its own option', key: 'sharding', why: 'v5 does it.', type: 'Task', body: '## What it is\n\nLong.' };
+  assert.equal(draw(idea, choice('Which?', 'A')), '**Which?** Pick one.\n\n- [ ] A\n\n**Ideas** — tick one to file it as an issue of its own\n\n- [ ] 🔧 Task: Shard by its own option — v5 does it.\n\n'
+    + '<!-- agent-boxes {"v":1,"boxes":[{"kind":"choice","question":"Which?","answer":"A","pick_one":true},{"kind":"idea","title":"Shard by its own option","why":"v5 does it.","type":"Task","key":"sharding"}]} -->');
+  for (const lacking of [{ ...idea, title: ' ' }, { ...idea, why: undefined }, { ...idea, type: 'Bug' }]) assert.equal(draw(lacking), '');
+  // it proposes no sub-issue, so an approval may stand beside it
+  assert.deepEqual(boxesOf({ status: 'ready', boxes: [idea] }, true).map((b) => b.kind), ['idea', 'acceptance']);
+});
+
 test('a box that lacks a key it needs is left out, of the lines and of the marker', () => {
   const lacking = [
     null, 'acceptance', {}, { kind: 'other' },
