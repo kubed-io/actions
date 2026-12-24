@@ -16,6 +16,10 @@ const shown = (text) => text.replace(/<!--/g, '&lt;!--');
 
 const safe = (json) => json.replace(/>/g, '\\u003e');
 
+// the keys an output names a question or an option by, for the marker alone: whatever reads a tick
+// knows the same one by them in a later answer. One that gave none is known by its words.
+const keysOf = (from, ...names) => Object.fromEntries(names.map((n) => [n, oneLine(from[n])]).filter(([, key]) => key));
+
 function choicesOf(list) {
   const questions = new Map();
   for (const b of list) {
@@ -25,14 +29,15 @@ function choicesOf(list) {
     if (!questions.has(question)) questions.set(question, []);
     const asked = questions.get(question);
     // the line above a question's boxes says one thing for them all: what its first box says
-    asked.push({ kind: 'choice', question, answer, pick_one: asked.length ? asked[0].pick_one : b.pick_one });
+    const first = asked[0] || { pick_one: b.pick_one, ...keysOf(b, 'question_key') };
+    asked.push({ kind: 'choice', question, answer, pick_one: first.pick_one, ...keysOf(first, 'question_key'), ...keysOf(b, 'key') });
   }
   return [...questions.values()].flat();
 }
 
 function subIssuesOf(list) {
   return list
-    .map((i) => ({ kind: 'sub-issue', title: oneLine(i.title), why: oneLine(i.why), type: i.type }))
+    .map((i) => ({ kind: 'sub-issue', title: oneLine(i.title), why: oneLine(i.why), type: i.type, ...keysOf(i, 'key') }))
     .filter((i) => i.title && i.why && Object.hasOwn(ICON, i.type));
 }
 
