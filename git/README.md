@@ -105,6 +105,8 @@ commit and the working tree is left as it was, so changes it did not select stay
   commit: the head, then `MERGE_HEAD`, as its parents, through the Git Data API too, even
   when the merge changes nothing. Without the second parent the branch would never hold
   what it merged, and its PR would stay behind its base.
+  In a merge, a submodule whose checkout is still on the branch's own commit takes the
+  pointer the merge put in the index, so a base's newer pointer is not undone.
 - Other submodule changes cannot be committed from here: edits inside a submodule not in
   `submodules`, a pointer with no new commit, a deleted gitlink. Swept up by "every change", they are
   left out with a warning naming them; named in `files`, they fail.

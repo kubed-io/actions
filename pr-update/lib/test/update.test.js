@@ -537,3 +537,89 @@ test("only the PR changed the changelog: GitHub's update-branch, as before", asy
   const t = setup({ api: { 'repos.compareCommitsWithBasehead': ({ basehead }) => (basehead === 'main...head5' ? { behind_by: 1, files: [{ filename: 'CHANGELOG.md' }] } : { files: [{ filename: 'src/x.py' }] }) } });
   assert.deepEqual(await t.go(), [{ number: 5, branch: 'issue-5', result: 'updated' }]);
 });
+
+// the `conflict` label: what a listener reads off the pull request itself
+const labelled = (...names) => ({ ...PR5, labels: names.map((name) => ({ name })) });
+const labelCalls = (t) => t.github.calls.filter((c) => /issues\.(createLabel|addLabels|removeLabel)$/.test(c.name)).map((c) => c.name);
+const on = { label: 'conflict' };
+const stuck = (over = {}) => setup({ updateBranch: refused(), routes: conflicted(OTHER), ...over });
+
+test("a conflict labels an agent's PR, the label created first where the repository lacks it", async () => {
+  const t = stuck();
+  assert.deepEqual(await t.go(on), [{ number: 5, branch: 'issue-5', result: 'needs its agent: src/x.py (dispatched)' }]);
+  assert.deepEqual(labelCalls(t), ['issues.createLabel', 'issues.addLabels']);
+  assert.equal(called(t, 'issues.createLabel')[0].params.name, 'conflict');
+  assert.deepEqual(called(t, 'issues.addLabels')[0].params, { owner: 'kubed-io', repo: 'x', issue_number: 5, labels: ['conflict'] });
+});
+
+test('a label the repository already has is added all the same, and one the PR has is not added again', async () => {
+  const exists = Object.assign(new Error('Validation Failed: already_exists'), { status: 422 });
+  const made = stuck({ api: { 'issues.createLabel': exists } });
+  await made.go(on);
+  assert.deepEqual(labelCalls(made), ['issues.createLabel', 'issues.addLabels']);
+  const has = stuck({ prs: [labelled('Conflict')] });
+  await has.go(on);
+  assert.deepEqual(labelCalls(has), []);
+});
+
+test('with no label given, nothing is labelled or unlabelled', async () => {
+  for (const t of [stuck(), stuck({ prs: [labelled('conflict')] }), setup({ prs: [labelled('conflict')] })]) {
+    await t.go();
+    assert.deepEqual(labelCalls(t), []);
+  }
+  const action = fs.readFileSync(path.join(__dirname, '..', '..', 'action.yml'), 'utf8');
+  assert.match(action, /\n  label:\n[\s\S]*?default: ''\n  event-type:/);
+});
+
+test('the label comes off a PR that is current, updated or merged here', async () => {
+  for (const over of [{ behind: 0 }, {}, { updateBranch: refused(), routes: conflicted(DOCS) }]) {
+    const t = setup({ prs: [labelled('agent', 'conflict')], ...over });
+    await t.go(on);
+    assert.deepEqual(labelCalls(t), ['issues.removeLabel']);
+    assert.deepEqual(called(t, 'issues.removeLabel')[0].params, { owner: 'kubed-io', repo: 'x', issue_number: 5, name: 'conflict' });
+    const bare = setup(over);
+    await bare.go(on);
+    assert.deepEqual(labelCalls(bare), []);
+  }
+});
+
+test('where nothing was learned about a conflict the label stays as it is: a live turn, a workflow change, a branch that moved', async () => {
+  const notFF = Object.assign(new Error('Update is not a fast forward'), { status: 422 });
+  const cases = [
+    { api: runs([turnOf('code-5')]) },
+    { api: { 'repos.compareCommitsWithBasehead': compared([LINT]), 'issues.listComments': [], 'issues.createComment': {} } },
+    { updateBranch: refused(), routes: conflicted(DOCS), api: { 'git.updateRef': notFF } },
+    { updateBranch: Object.assign(new Error('Server Error'), { status: 500 }) },
+  ];
+  for (const over of cases) {
+    for (const prs of [[PR5], [labelled('conflict')]]) {
+      const t = setup({ prs, ...over });
+      await t.go({ ...on, event: 'branch-update' });
+      assert.deepEqual(labelCalls(t), []);
+    }
+  }
+});
+
+test("only an agent's PR is labelled, and an empty label turns it off", async () => {
+  const human = { ...PR5, head: { ...PR5.head, ref: 'fix-typo' } };
+  for (const [over, go] of [[{ prs: [human] }, {}], [{}, { prefix: '' }], [{}, { label: '' }]]) {
+    const t = stuck(over);
+    await t.go({ ...on, ...go });
+    assert.deepEqual(labelCalls(t), []);
+  }
+});
+
+test("labelling that fails is a warning, and the PR's row stands", async () => {
+  const denied = Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
+  const t = stuck({ api: { 'issues.addLabels': denied } });
+  assert.deepEqual(await t.go(on), [{ number: 5, branch: 'issue-5', result: 'needs its agent: src/x.py (dispatched)' }]);
+  const gone = setup({ prs: [labelled('conflict')], api: { 'issues.removeLabel': Object.assign(new Error('Label does not exist'), { status: 404 }) } });
+  assert.deepEqual(await gone.go(on), [{ number: 5, branch: 'issue-5', result: 'updated' }]);
+});
+
+test("a caller's own App token is used as it is, and none is minted", () => {
+  const action = fs.readFileSync(path.join(__dirname, '..', '..', 'action.yml'), 'utf8');
+  assert.match(action, /id: app\n\s+if: inputs\.token == ''\n/);
+  assert.equal(action.match(/\$\{\{ inputs\.token \|\| steps\.app\.outputs\.token \}\}/g).length, 2);
+  assert.doesNotMatch(action, /\$\{\{ steps\.app\.outputs\.token \}\}/);
+});

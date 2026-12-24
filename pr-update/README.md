@@ -95,8 +95,9 @@ one that was current or was brought up to date. `event-type` says who hears it:
 - **`agent-code`**, the default, is the old flow's: `{pull_request, reason: conflict, base, paths}`,
   which pr-route makes a code turn that names the base and the paths. It is sent for a conflict
   alone, as pr-route makes a turn of any reason.
-- **`branch-update`** starts no workflow. The App is subscribed to `repository_dispatch`, so n8n
-  gets it as a webhook: `{pull_request, branch, base, base_sha, head_sha, state, paths}`.
+- **`branch-update`** starts no workflow. It reaches a listener only as the webhook of an App
+  subscribed to `repository_dispatch`: `{pull_request, branch, base, base_sha, head_sha, state,
+  paths}`. Without that subscription, the conflict label says what a conflict is.
 
 | `state` | Means | `paths` |
 |---|---|---|
@@ -107,6 +108,23 @@ one that was current or was brought up to date. `event-type` says who hears it:
 `paths` is one string, comma-separated. With `wiki` beside it, in either event, the merge is
 done and those files hold conflict markers, to be settled by editing them, the wiki and the pin
 then committed together; `head_sha` is then that merge.
+
+## The conflict label
+
+With `label` set, `conflict` say (off by default), a PR whose head starts with `prefix` wears it
+while its base does not merge into it, so a listener hears of it as `pull_request.labeled` and
+`pull_request.unlabeled`, the base being the event's `pull_request.base.ref`.
+
+| The row says | The label |
+|---|---|
+| `needs its agent` | added, and created first where the repository lacks it |
+| `current`, `updated`, `merged` | removed |
+| anything else (a live turn, a person's merge, a moved branch, a failure) | left as it is |
+
+A conflict under a live turn is not seen, as nothing is merged then; the next run finds it.
+A wiki merge that left markers is `merged`, so it is not labelled. The token's
+`pull-requests: write` is enough, to create the label too. A failure to label is a warning, not
+the PR's result. A workflow on `pull_request`'s `labeled` or `unlabeled` runs for these.
 
 ## Live turns
 
@@ -155,6 +173,7 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 
 | Input | Default | |
 |---|---|---|
+| `token` | | An App installation token, in place of the next two, with `contents: write`, `pull-requests: write` and `actions: read` |
 | `client-id` | | The App's client id |
 | `private-key` | | The App's private key |
 | `base` | `github.ref_name` | The branch whose PRs are updated |
@@ -162,6 +181,7 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 | `pull-request` | | One PR to bring up to date, its base read from it, in place of every PR on `base` |
 | `prefix` | `issue-` | The head prefix of the agents' PRs; empty dispatches nothing |
 | `event-type` | `agent-code` | The dispatch an agent's PR is sent: `agent-code` or `branch-update` |
+| `label` | | The label of an agent's PR in conflict, such as `conflict`; empty labels nothing |
 
 | Output | |
 |---|---|

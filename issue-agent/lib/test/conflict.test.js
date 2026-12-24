@@ -102,6 +102,7 @@ test('in conflict: the base, both sides of the hunk, and the commits and pull re
   // a commit that did not touch it is no reason for it
   assert.ok(!text.includes('unrelated'));
   assert.ok(text.includes('git merge --no-commit --no-ff origin/main'));
+  assert.ok(text.includes('git submodule update --init'));
 });
 
 test('the checkout is not touched: its HEAD, index, files and refs are as they were', async () => {
