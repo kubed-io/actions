@@ -71,3 +71,15 @@ for (const [what, sha, diffRoute] of [
   assert.ok(body.includes('One thing.'));
   assert.deepEqual(review, { commit_id: sha || 'headsha', event: 'COMMENT', comments: [{ path: 'a.py', line: 2, side: 'RIGHT', body: 'Name this.' }] });
 });
+
+test('the client reads a run by its id', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push(`${init.method} ${url} ${init.headers.authorization}`);
+    return { ok: true, status: 200, json: async () => ({ status: 'completed' }) };
+  });
+  const github = io.client('runs-token', { GITHUB_API_URL: 'https://api' });
+  const { data } = await github.rest.actions.getWorkflowRun({ owner: 'o', repo: 'r', run_id: 5 });
+  assert.equal(data.status, 'completed');
+  assert.deepEqual(seen, ['GET https://api/repos/o/r/actions/runs/5 Bearer runs-token']);
+});

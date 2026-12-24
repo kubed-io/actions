@@ -56,9 +56,14 @@ Posts issue-agent's placeholder, marked with this run (`<!-- issue-agent-placeho
 {"run_id": N} -->`), so it is found wherever n8n moves it. Its post step, at the end of the
 job, writes the failure note when `comment/end` did not finish.
 
+A runner that is lost runs no post step, and the spinner stays. So before it posts its own,
+`comment/start` turns each placeholder on the thread whose run has completed into that note.
+It reads those runs with `runs_token`, which needs `actions: read` in a private repository.
+
 | Input | Default | Description |
 |---|---|---|
 | `github_token` | required | The App's, as issue-agent's |
+| `runs_token` | `github_token` | Reads runs (`actions: read`), for a lost run's placeholder |
 | `number` | the event's | The issue or PR |
 | `prompt` | `""` | Quoted above "Working on it…" and the failure note |
 | `live` | `true` | Mark it with the run; `false` never moves |

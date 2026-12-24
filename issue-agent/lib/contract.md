@@ -17,6 +17,8 @@ Beside the turn, in `{scratch}/` at the repository root (never committed):
 - `conflict.md`, only when this branch conflicts with its base: each file in conflict, both
   sides of it, why the base's side changed, and how to resolve it.
 - `scratch/`: yours. Anything you leave there is there next turn; never a secret.
+- `scratch/uncommitted/`, when it is there: the changes of a commit that failed, which are not on
+  the branch. Its README says why and what to do.
 
 ### What you return
 

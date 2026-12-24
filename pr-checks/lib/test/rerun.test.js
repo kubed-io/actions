@@ -52,3 +52,44 @@ test('no run id: nothing to do', async () => {
   assert.equal(t.reran(), false);
   assert.equal(t.core.outputs.rerun, 'false');
 });
+
+// the runs GitHub lists for a head, filtered as its `status` asks
+function branch(runs) {
+  const github = fake.github({
+    'repos.getBranch': (p) => ({ commit: { sha: `head-of-${p.branch}` } }),
+    'actions.listWorkflowRunsForRepo': runs,
+    'actions.reRunWorkflowFailedJobs': {},
+  });
+  const core = fake.core();
+  const go = (env = {}) => rerun.run({ github, context: fake.context({}), core, env: { REF: 'issue-12', MAX_ATTEMPTS: '2', ...env } });
+  const reran = () => github.calls.filter((c) => c.name === 'actions.reRunWorkflowFailedJobs').map((c) => c.params.run_id);
+  return { go, core, reran, github };
+}
+const failed = (id, over = {}) => ({ id, run_attempt: 1, status: 'completed', conclusion: 'failure', ...over });
+
+test('with no run id, every failed run of the ref\'s head is re-run, once', async () => {
+  const t = branch([failed(41), failed(42, { run_attempt: 2 }), failed(43)]);
+  await t.go();
+  const listed = t.github.calls.find((c) => c.name === 'actions.listWorkflowRunsForRepo').params;
+  assert.deepEqual([listed.head_sha, listed.status], ['head-of-issue-12', 'failure']);
+  assert.deepEqual(t.reran(), [41, 43], 'one that already ran twice is left');
+  assert.equal(t.core.outputs.rerun, 'true');
+  assert.match(t.core.notices.join('\n'), /run 42 already ran 2 times/);
+});
+
+test('a head with no failed run re-runs nothing', async () => {
+  const t = branch([]);
+  await t.go();
+  assert.deepEqual(t.reran(), []);
+  assert.equal(t.core.outputs.rerun, 'false');
+});
+
+test('a run id is taken over the ref', async () => {
+  const t = branch([failed(41)]);
+  const one = setup({});
+  await one.go({ REF: 'issue-12' });
+  assert.equal(one.reran(), true);
+  assert.ok(!one.github.calls.some((c) => c.name === 'actions.listWorkflowRunsForRepo'));
+  await t.go({ REF: '' });
+  assert.deepEqual(t.reran(), []);
+});
