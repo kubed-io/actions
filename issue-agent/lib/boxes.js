@@ -51,18 +51,16 @@ function offersAcceptance(schema) {
 //
 // The acceptance box follows the output's `status` and the task's schema, not what the output
 // lists: a ready output of a task that `approves` always has the box to approve it with, and
-// anywhere else a tick would approve nothing, so one that was offered is not drawn.
+// anywhere else a tick would approve nothing, so one that was offered is not drawn. An answer
+// that proposes sub-issues is an epic's, where their own boxes are what gets ticked.
 function boxesOf(output, approves = false) {
   if (!output || typeof output !== 'object') return null;
-  const accept = approves && output.status === 'ready';
-  if (!accept && !Object.hasOwn(output, 'boxes')) return null;
   const list = objects(output.boxes);
   const offered = subIssuesOf(list.filter((b) => b.kind === 'sub-issue'));
-  return [
-    ...choicesOf(list),
-    ...(offered.length ? offered : subIssuesOf(objects(output.sub_issues))),
-    ...(accept ? [{ kind: 'acceptance' }] : []),
-  ];
+  const proposed = offered.length ? offered : subIssuesOf(objects(output.sub_issues));
+  const accept = approves && output.status === 'ready' && !proposed.length;
+  if (!accept && !Object.hasOwn(output, 'boxes')) return null;
+  return [...choicesOf(list), ...proposed, ...(accept ? [{ kind: 'acceptance' }] : [])];
 }
 
 function headingOf(box) {

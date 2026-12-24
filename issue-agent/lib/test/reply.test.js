@@ -131,11 +131,11 @@ test('an output with boxes, even none, draws no proposal: its boxes are comment.
   }
 });
 
-test('a ready output of an approving task draws no proposal either: its boxes are comment.js\'s', async () => {
+test('a ready output of an approving task with sub_issues and no boxes proposes them: nothing approves it', async () => {
   process.env.APPROVES = 'true';
   const core = await replyFor({ status: 'ready', sub_issues: SUB_ISSUES });
   delete process.env.APPROVES;
-  assert.equal(core.outputs.reply, 'Here is the split.');
+  assert.equal(core.outputs.reply, `Here is the split.\n\n${proposal.render(SUB_ISSUES)}`);
 });
 
 test('boxes are no reply: a turn that said nothing still fails', async () => {

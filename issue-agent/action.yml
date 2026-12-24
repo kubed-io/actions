@@ -41,7 +41,8 @@ inputs:
     description: >
       The output schema for the turn, inline JSON or a path, the caller's choice; empty for none.
       It becomes the `output` field beside the action's own. When its `boxes` offer the
-      `acceptance` kind, a `ready` output ends with a box that approves it; no other does.
+      `acceptance` kind, a `ready` output ends with a box that approves it, unless it proposes
+      sub-issues or its issue has some; no other does.
     required: false
     default: ""
   append_system_prompt:

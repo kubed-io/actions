@@ -241,10 +241,13 @@ async function run({ github, context, core }) {
   const number = Number(env.NUMBER) || 0;
   let isPr = false;
   let title = '';
+  // its sub-issues' own boxes are what gets ticked, so no box approves its answers
+  let epic = false;
   if (number) {
     const { data: thread } = await github.rest.issues.get({ ...context.repo, issue_number: number });
     title = thread.title || '';
     isPr = !!thread.pull_request;
+    epic = !isPr && !!thread.sub_issues_summary?.total;
   }
 
   const contract = fill(fs.readFileSync(path.join(__dirname, 'contract.md'), 'utf8'), { scratch });
@@ -331,7 +334,7 @@ async function run({ github, context, core }) {
   const args = flags({ agentsFile, agent, schema, mcpFile, settingsFile, mcpServers, over, session });
   core.setOutput('system_prompt_file', promptFile);
   core.setOutput('args', args);
-  core.setOutput('approves', String(offersAcceptance(outputSchema)));
+  core.setOutput('approves', String(!epic && offersAcceptance(outputSchema)));
   core.setOutput('resumed', String(!!session?.resumed));
   core.setOutput('session_id', session?.id || '');
   core.setOutput('live', String(!!channel));

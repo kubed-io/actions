@@ -8,7 +8,7 @@ const path = require('path');
 const state = require('../state');
 const thread = require('../thread');
 const comment = require('../comment');
-const { sectionOf, questionsOf } = require('../boxes');
+const { render, sectionOf, questionsOf } = require('../boxes');
 const parts = require('../../../comment/lib/parts');
 const fake = require('./fake');
 
@@ -151,9 +151,10 @@ const ENVELOPE = {
   ],
   open_questions: [{ text: 'Which port?' }],
 };
-const EXAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'agent-boxes.md'), 'utf8').trimEnd();
+// the contract's example less its acceptance box: the envelope proposes a sub-issue
+const EXAMPLE = render(ENVELOPE.boxes.filter((b) => b.kind !== 'acceptance'));
 
-test('a task output\'s envelope: every kind of box is drawn as the contract\'s example, either way', async () => {
+test('a task output\'s envelope: its choices and its sub-issue are drawn, and no acceptance box, either way', async () => {
   const env = answered({ MODE: 'part' }, ENVELOPE);
   await comments(env);
   assert.equal(parts.boxesOf(parts.dirOf(env, 12)), EXAMPLE);
