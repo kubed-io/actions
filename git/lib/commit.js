@@ -264,14 +264,20 @@ function withTrailers(message, trailers) {
   return extra.length ? `${message}\n\n${extra.join('\n')}` : message;
 }
 
+// an error's first line as inline code: no backtick ends it early, and no `@` notifies anyone
+function codeOf(text) {
+  const line = String(text || '').trim().split('\n')[0].replace(/`/g, "'");
+  if (!line) return '';
+  return `\`${line.length > 300 ? `${line.slice(0, 300)}…` : line}\``;
+}
+
 // what is not on the branch, for a reader: empty when everything selected was committed
-function summary({ failed = false, conflicts = [], ignored = [], kept = false, runUrl = '' }) {
+function summary({ failed = false, conflicts = [], reason = '', ignored = [], kept = false, runUrl = '' }) {
   const list = (ps) => ps.map((p) => `\`${p}\``).join(', ');
   if (failed) {
-    const why = conflicts.length
-      ? `The commit was refused: the branch moved and changed ${list(conflicts)} too, so none of these changes are on the branch.`
-      : 'The commit failed, so none of these changes are on the branch.';
-    return `> [!CAUTION]\n> **${why}**${kept ? ' They are kept for the next try.' : ''}${runUrl ? ` See [the run](${runUrl}).` : ''}`;
+    const why = conflicts.length ? `the branch moved and changed ${list(conflicts)} too` : codeOf(reason);
+    const said = `**Nothing was committed, so the work this answer describes is not on the branch${why ? `:** ${why}.` : '.**'}`;
+    return `> [!CAUTION]\n> ${said}${kept ? ' The changes are kept for the next turn.' : ''}${runUrl ? ` See [the run](${runUrl}).` : ''}`;
   }
   if (ignored.length) return `> [!WARNING]\n> **Not committed:** ${list(ignored)}, left out by this commit's \`ignore\`. They need committing another way.`;
   return '';
@@ -288,10 +294,10 @@ async function run({ github, context, core, exec }) {
     let kept = false;
     if (env.KEEP_TO) {
       const root = (await git(exec, ['rev-parse', '--show-toplevel'], { ignoreReturnCode: true })).trim() || env.GITHUB_WORKSPACE || process.cwd();
-      kept = await keep({ exec, core, root, to: env.KEEP_TO, conflicts: e.conflicts || [], runUrl });
+      kept = await keep({ exec, core, root, to: env.KEEP_TO, conflicts: e.conflicts || [], reason: codeOf(e.message), runUrl });
     }
     core.setOutput('kept', String(kept));
-    core.setOutput('summary', summary({ failed: true, conflicts: e.conflicts || [], kept, runUrl }));
+    core.setOutput('summary', summary({ failed: true, conflicts: e.conflicts || [], reason: e.message, kept, runUrl }));
     throw e;
   }
   core.setOutput('summary', summary({ ignored, runUrl }));

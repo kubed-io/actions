@@ -83,3 +83,17 @@ test('the client reads a run by its id', async (t) => {
   assert.equal(data.status, 'completed');
   assert.deepEqual(seen, ['GET https://api/repos/o/r/actions/runs/5 Bearer runs-token']);
 });
+
+test('the client reads and edits a comment and a review by id', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push(`${init.method} ${url}`);
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  const { rest } = io.client('tok', { GITHUB_API_URL: 'https://api' });
+  const at = { owner: 'o', repo: 'r' };
+  await rest.issues.getComment({ ...at, comment_id: 5 });
+  await rest.pulls.getReview({ ...at, pull_number: 3, review_id: 9 });
+  await rest.pulls.updateReview({ ...at, pull_number: 3, review_id: 9, body: 'x' });
+  assert.deepEqual(seen, ['GET https://api/repos/o/r/issues/comments/5', 'GET https://api/repos/o/r/pulls/3/reviews/9', 'PUT https://api/repos/o/r/pulls/3/reviews/9']);
+});

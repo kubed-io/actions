@@ -477,7 +477,7 @@ test('a refused commit keeps its changes in keep_to, and the summary says why', 
   assert.equal(fs.readFileSync(path.join(kept, 'changes.patch'), 'utf8'), 'the patch');
   assert.match(fs.readFileSync(path.join(kept, 'README.md'), 'utf8'), /changed `a\.txt` too/);
   assert.equal(core.outputs.kept, 'true');
-  assert.equal(core.outputs.summary, '> [!CAUTION]\n> **The commit was refused: the branch moved and changed `a.txt` too, so none of these changes are on the branch.** They are kept for the next try. See [the run](https://github.com/kubed-io/actions/actions/runs/9).');
+  assert.equal(core.outputs.summary, '> [!CAUTION]\n> **Nothing was committed, so the work this answer describes is not on the branch:** the branch moved and changed `a.txt` too. The changes are kept for the next turn. See [the run](https://github.com/kubed-io/actions/actions/runs/9).');
 });
 
 test('a failed commit without keep_to keeps nothing, and still says so', async () => {
@@ -486,7 +486,24 @@ test('a failed commit without keep_to keeps nothing, and still says so', async (
   const core = fake.core();
   await assert.rejects(commit.run({ github, context: fake.context(), core, exec: git(root, ['?? a.txt']) }), /boom/);
   assert.equal(core.outputs.kept, 'false');
-  assert.equal(core.outputs.summary, '> [!CAUTION]\n> **The commit failed, so none of these changes are on the branch.**');
+  assert.equal(core.outputs.summary, '> [!CAUTION]\n> **Nothing was committed, so the work this answer describes is not on the branch:** `boom`.');
+});
+
+test('a commit the API cannot take says which file and why, and the kept README does too', async () => {
+  const root = setup({ files: { 'strings.js': 's' }, env: { KEEP_TO: '.issue/scratch/uncommitted' } });
+  fs.symlinkSync('strings.js', path.join(root, 'text.js'));
+  const core = fake.core();
+  const exec = git(root, ['?? text.js'], { 'rev-parse HEAD': 'local\n', 'diff --binary HEAD': '' });
+  await assert.rejects(commit.run({ github: fake.github(routes()), context: fake.context(), core, exec }), /symlink/);
+  const why = '`text.js is a symlink: the commit API writes only regular files`';
+  assert.equal(core.outputs.summary, `> [!CAUTION]\n> **Nothing was committed, so the work this answer describes is not on the branch:** ${why}. The changes are kept for the next turn.`);
+  assert.ok(fs.readFileSync(path.join(root, '.issue/scratch/uncommitted/README.md'), 'utf8').includes(why));
+});
+
+test('the reason is one line of code, so nothing in it mentions anyone or breaks the note', () => {
+  const said = commit.summary({ failed: true, reason: 'Request failed: `@someone`\n{"long":"body"}' });
+  assert.ok(said.endsWith("not on the branch:** `Request failed: '@someone'`."));
+  assert.ok(commit.summary({ failed: true, reason: 'x'.repeat(900) }).length < 450);
 });
 
 test('a submodule it may commit inside is committed and pushed with git first, as the App, then its pointer moves', async () => {

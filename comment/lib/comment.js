@@ -13,7 +13,7 @@
 // start on the thread turns it into the failure note.
 
 const { placeholder, reply, failure } = require('../../issue-agent/lib/comment');
-const { seenMarker, isAgent } = require('../../issue-agent/lib/state');
+const { TAG, seenMarker, isAgent } = require('../../issue-agent/lib/state');
 const { findPlaceholder } = require('../../issue-agent/lib/live');
 const parts = require('./parts');
 const lines = require('./lines');
@@ -178,4 +178,28 @@ async function end({ github, context, core, env = process.env }) {
   core.info(`comment ${data.id}: ${texts.length} part(s)`);
 }
 
-module.exports = { answerBody, failureBody, locate, write, start, post, end };
+// what is learned only after the answer went out (the commit of its changes refused, say) goes
+// on top of it, where it is read before what it corrects. An edit, so ticks and markers stay.
+async function amend({ github, context, env = process.env }) {
+  const note = (env.INPUT_NOTE || '').trim();
+  if (!note) return;
+  const number = Number(env.INPUT_NUMBER);
+  const comment_id = Number(env.INPUT_COMMENT_ID) || 0;
+  const review_id = Number(env.INPUT_REVIEW_ID) || 0;
+  const under = (body) => (body.startsWith(`${TAG}\n`) ? `${TAG}\n${note}\n\n${body.slice(TAG.length + 1)}` : `${note}\n\n${body}`);
+  if (review_id) {
+    const at = { ...context.repo, pull_number: number, review_id };
+    const { data } = await github.rest.pulls.getReview(at);
+    await github.rest.pulls.updateReview({ ...at, body: under(data.body || '') });
+    return;
+  }
+  if (comment_id) {
+    const at = { ...context.repo, comment_id };
+    const { data } = await github.rest.issues.getComment(at);
+    await github.rest.issues.updateComment({ ...at, body: under(data.body || '') });
+    return;
+  }
+  await github.rest.issues.createComment({ ...context.repo, issue_number: number, body: `${TAG}\n${note}` });
+}
+
+module.exports = { answerBody, failureBody, locate, write, start, post, end, amend };

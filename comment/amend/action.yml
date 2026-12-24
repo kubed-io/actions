@@ -1,0 +1,30 @@
+name: Comment · Amend
+description: |
+  Puts a note on top of the answer comment/end posted, comment or review, for what is only known
+  after it went out: the commit of the turn's changes was refused, say.
+
+inputs:
+  github_token:
+    description: Token for the thread; comment/end's.
+    required: true
+  number:
+    description: The issue or PR; comment/end's.
+    required: false
+    default: ${{ github.event.issue.number || github.event.pull_request.number }}
+  comment_id:
+    description: comment/end's `comment_id`.
+    required: false
+    default: ""
+  review_id:
+    description: comment/end's `review_id`, when the answer went as a review.
+    required: false
+    default: ""
+  note:
+    description: >
+      Markdown put above the answer (git/commit's `summary`, say); nothing is done when empty.
+      With no `comment_id` and no `review_id`, it is a comment of its own.
+    required: true
+
+runs:
+  using: node24
+  main: main.js

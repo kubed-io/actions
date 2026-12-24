@@ -142,3 +142,25 @@ test('boxes are no reply: a turn that said nothing still fails', async () => {
   const core = await replyFor({ boxes: [{ kind: 'acceptance' }] }, '');
   assert.deepEqual(core.failures, ['the agent wrote no reply']);
 });
+
+test('a task line the agent wrote is a plain list item: only a box the flow draws can be ticked', () => {
+  const said = 'Approve the plan.\n\n- [ ] Approve this plan\n  * [x] built\n> - [X] quoted\n1. [ ] first\n- [a link](x)\nUse `- [ ]` for a box.';
+  assert.equal(reply.plain(said), 'Approve the plan.\n\n- Approve this plan\n  * built\n> - quoted\n1. first\n- [a link](x)\nUse `- [ ]` for a box.');
+});
+
+test('a fenced block is shown as written, so its task lines stay', () => {
+  const said = '```diff\n- [ ] old\n```\n~~~~\n```\n- [ ] still inside\n~~~~\n- [ ] after';
+  assert.equal(reply.plain(said), '```diff\n- [ ] old\n```\n~~~~\n```\n- [ ] still inside\n~~~~\n- after');
+});
+
+test('run unticks the agent\'s reply and leaves the sub-issue boxes drawn under it', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reply-'));
+  const file = path.join(tmp, 'e.json');
+  const structured_output = { reply: '- [ ] Approve this plan', output: { sub_issues: [{ type: 'Bug', title: 'B' }] } };
+  fs.writeFileSync(file, JSON.stringify([user('Hi'), { ...result, structured_output }]));
+  Object.assign(process.env, { EXECUTION_FILE: file, RUNNER_TEMP: tmp });
+  const core = fake.core();
+  await reply.run({ core });
+  assert.ok(core.outputs.reply.startsWith('- Approve this plan\n\n**Sub-issues**'));
+  assert.ok(core.outputs.reply.includes('\n- [ ] 🐛 Bug: B'));
+});

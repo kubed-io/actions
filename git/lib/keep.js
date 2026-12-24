@@ -46,7 +46,7 @@ async function changesIn(exec, root, prefix, skip) {
 }
 
 // writes the changes to `to` (from the repository's top); false when there were none
-async function keep({ exec, core, root, to, conflicts = [], runUrl = '' }) {
+async function keep({ exec, core, root, to, conflicts = [], reason = '', runUrl = '' }) {
   const rel = to.replace(/^\.\//, '').replace(/\/+$/, '');
   const skip = (p) => p === rel || p.startsWith(`${rel}/`);
   const { files, deleted } = await changesIn(exec, root, '', skip);
@@ -67,6 +67,7 @@ async function keep({ exec, core, root, to, conflicts = [], runUrl = '' }) {
     '',
     `The commit of ${runUrl || 'an earlier run'} failed: these changes are here, not on the branch.`,
     ...(conflicts.length ? ['', `The branch moved meanwhile and changed ${conflicts.map((p) => `\`${p}\``).join(', ')} too.`] : []),
+    ...(reason && !conflicts.length ? ['', `Why: ${reason}`] : []),
     '',
     '- `files/`: each changed or new file as it was left, at its path.',
     ...(deleted.length ? ['- `deleted.txt`: the paths deleted.'] : []),

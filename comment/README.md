@@ -127,6 +127,20 @@ the new side's.
   that may hold other text. When none of the input's is on the diff, the step's keep the review.
 - What is not JSON, or not a comment, is a warning, and the answer still goes out.
 
+## comment/amend
+
+Puts `note` on top of the answer `comment/end` already posted, comment or review, for what is
+only known afterwards. The agent workflow gives it `git/commit`'s `summary` when the commit of
+the turn's changes is refused.
+
+| Input | Default | Description |
+|---|---|---|
+| `github_token` | required | comment/start's |
+| `number` | the event's | comment/start's |
+| `comment_id` | `""` | comment/end's `comment_id` |
+| `review_id` | `""` | comment/end's `review_id`, when the answer went as a review |
+| `note` | required | Markdown; nothing is done when empty. With no answer named, it is a comment of its own |
+
 ## Parts
 
 A step adds to the answer by writing markdown to
