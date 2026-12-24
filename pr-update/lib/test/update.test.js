@@ -606,3 +606,10 @@ test("labelling that fails is a warning, and the PR's row stands", async () => {
   const gone = setup({ prs: [labelled('conflict')], api: { 'issues.removeLabel': Object.assign(new Error('Label does not exist'), { status: 404 }) } });
   assert.deepEqual(await gone.go(), [{ number: 5, branch: 'issue-5', result: 'updated' }]);
 });
+
+test("a caller's own App token is used as it is, and none is minted", () => {
+  const action = fs.readFileSync(path.join(__dirname, '..', '..', 'action.yml'), 'utf8');
+  assert.match(action, /id: app\n\s+if: inputs\.token == ''\n/);
+  assert.equal(action.match(/\$\{\{ inputs\.token \|\| steps\.app\.outputs\.token \}\}/g).length, 2);
+  assert.doesNotMatch(action, /\$\{\{ steps\.app\.outputs\.token \}\}/);
+});

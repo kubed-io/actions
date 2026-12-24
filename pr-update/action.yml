@@ -14,12 +14,18 @@ description: >
   error fails the step.
 
 inputs:
+  token:
+    description: >
+      An App installation token the caller minted, in place of `client-id` and `private-key`, for
+      one that holds no private key: `contents: write`, `pull-requests: write`, `actions: read`.
+    required: false
+    default: ''
   client-id:
-    description: The GitHub App's client id.
-    required: true
+    description: The GitHub App's client id; needed without `token`.
+    required: false
   private-key:
-    description: The GitHub App's private key.
-    required: true
+    description: The GitHub App's private key; needed without `token`.
+    required: false
   base:
     description: The branch whose open PRs are updated; the pushed branch by default.
     required: false
@@ -67,6 +73,7 @@ runs:
   # the App's token: its pushes wake the PRs' workflows, as GITHUB_TOKEN's would not
   - name: Mint the Token
     id: app
+    if: inputs.token == ''
     uses: actions/create-github-app-token@v3
     with:
       client-id: ${{ inputs.client-id }}
@@ -79,7 +86,7 @@ runs:
     id: update
     uses: actions/github-script@v9
     env:
-      TOKEN: ${{ steps.app.outputs.token }}
+      TOKEN: ${{ inputs.token || steps.app.outputs.token }}
       BASE: ${{ inputs.base }}
       CHANGELOG: ${{ inputs.changelog }}
       PREFIX: ${{ inputs.prefix }}
@@ -87,6 +94,6 @@ runs:
       EVENT_TYPE: ${{ inputs.event-type }}
       LABEL: ${{ inputs.label }}
     with:
-      github-token: ${{ steps.app.outputs.token }}
+      github-token: ${{ inputs.token || steps.app.outputs.token }}
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/update.js`).run({ github, context, core, exec });

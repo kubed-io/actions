@@ -173,6 +173,7 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 
 | Input | Default | |
 |---|---|---|
+| `token` | | An App installation token, in place of the next two, with `contents: write`, `pull-requests: write` and `actions: read` |
 | `client-id` | | The App's client id |
 | `private-key` | | The App's private key |
 | `base` | `github.ref_name` | The branch whose PRs are updated |
