@@ -110,6 +110,7 @@ goes wrong, a line in the log says so and the turn goes on without it.
 | `append_system_prompt` | `""` | This job's extras, inline or a path |
 | `prompt` | `""` | The event's turn, for an event with no words |
 | `prompt_when` | `quiet` | `quiet`: only when nothing new; `always`: every run, quoted above the reply |
+| `unseen` | `false` | With `prompt_when: always`: the thread's trusted messages since the session's last answer follow the prompt, unless the prompt gives them; see [A turn started off the thread](#a-turn-started-off-the-thread) |
 | `header` | `""` | Template above the reply: `{{ output.<field> }}`, `{{ link:output.<field> }}` (the file's wiki page when it is in a wiki submodule, else its blob), `{{ run_url }}`, `{{ session_id }}`, `{{ number }}`, `{{ blob }}`. A header with output fields, none of them given, is left off |
 | `review`, `threads` | `false`, `true` | The PR fields the agent gets |
 | `session_key` | `""` | Resumable session |
@@ -151,6 +152,27 @@ under each in-flight reply: the answer and the failure note find it by that. The
 answer's seen marker covers the comments and reviews the hook handed over, but never one older
 that it did not, so the comment's own queued run finds nothing new and none is lost.
 
+## A turn started off the thread
+
+A workflow that something else starts (a dispatch) gives the turn as `prompt`, with
+`prompt_when: always`. Whatever sent that prompt may never have heard of a comment, so with
+`unseen: true` the thread itself is asked:
+
+```yaml
+    prompt: ${{ github.event.client_payload.prompt }}
+    prompt_when: always
+    unseen: true
+    session_key: spec-${{ github.event.client_payload.number }}
+```
+
+- The trusted messages made since the session's last answer follow the prompt, under "Also on
+  this thread, and given to no turn yet:". One the prompt already gives, in its words or as a link
+  to it (`#issuecomment-<id>`), is not told twice.
+- Each answer's seen marker then covers the thread as the turn found it, so the next turn is told
+  only of what came after.
+- A session's first answer has no marker to start from: it is told nothing more, and the whole
+  thread is in `context.md` as ever.
+
 ## Open questions
 
 An output with an `open_questions` key ends the answer with them, each a line of text that a reply
@@ -189,10 +211,11 @@ maintainer to tick:
 |---|---|---|
 | `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
 | `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
-| `acceptance` | | "Approve this" |
+| `acceptance` | | "Approve this", when the output's `status` is `ready` and `schema` offers this kind |
 
 ```json
 {
+  "status": "ready",
   "boxes": [
     { "kind": "choice", "question": "Which store?", "answer": "Redis", "pick_one": true },
     { "kind": "choice", "question": "Which store?", "answer": "A file", "pick_one": true },
@@ -202,7 +225,11 @@ maintainer to tick:
 ```
 
 Choices come first, by question, then sub-issues, then the acceptance box. A box without a key it
-needs is left out. The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
+needs is left out. The acceptance box is drawn when the output's `status` is `ready` and `schema`
+offers the kind, with an item of `boxes.items` whose `kind` is the `const` `acceptance`. Such a
+task's `ready` output has one whether it listed one or not. With no `schema`, a schema without the
+kind, or any other status, none is drawn.
+The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
 lists the boxes in the order of their lines, so what reads a tick needs no text of a line
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is
 the reader's.

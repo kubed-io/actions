@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { list, fill } = require('./util');
+const { offersAcceptance } = require('./boxes');
 
 const NAMESPACE_URL = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
 
@@ -330,6 +331,7 @@ async function run({ github, context, core }) {
   const args = flags({ agentsFile, agent, schema, mcpFile, settingsFile, mcpServers, over, session });
   core.setOutput('system_prompt_file', promptFile);
   core.setOutput('args', args);
+  core.setOutput('approves', String(offersAcceptance(outputSchema)));
   core.setOutput('resumed', String(!!session?.resumed));
   core.setOutput('session_id', session?.id || '');
   core.setOutput('live', String(!!channel));

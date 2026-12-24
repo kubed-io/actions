@@ -38,16 +38,30 @@ function subIssuesOf(list) {
 
 const objects = (list) => (Array.isArray(list) ? list.filter((i) => i && typeof i === 'object') : []);
 
+// Whether a task's ready answer waits for an approval: its output schema says so by offering the
+// acceptance kind in `boxes`.
+function offersAcceptance(schema) {
+  const items = schema?.properties?.boxes?.items;
+  return [items, ...(items?.anyOf || items?.oneOf || [])].some((i) => i?.properties?.kind?.const === 'acceptance');
+}
+
 // The boxes to draw, in the order they are drawn, without those that lack a key; null when the
-// output has no `boxes` key, and its `sub_issues` are then proposal.js's to draw.
-function boxesOf(output) {
-  if (!output || typeof output !== 'object' || !Object.hasOwn(output, 'boxes')) return null;
+// output has no `boxes` key and no acceptance box is due, and its `sub_issues` are then
+// proposal.js's to draw.
+//
+// The acceptance box follows the output's `status` and the task's schema, not what the output
+// lists: a ready output of a task that `approves` always has the box to approve it with, and
+// anywhere else a tick would approve nothing, so one that was offered is not drawn.
+function boxesOf(output, approves = false) {
+  if (!output || typeof output !== 'object') return null;
+  const accept = approves && output.status === 'ready';
+  if (!accept && !Object.hasOwn(output, 'boxes')) return null;
   const list = objects(output.boxes);
   const offered = subIssuesOf(list.filter((b) => b.kind === 'sub-issue'));
   return [
     ...choicesOf(list),
     ...(offered.length ? offered : subIssuesOf(objects(output.sub_issues))),
-    ...(list.some((b) => b.kind === 'acceptance') ? [{ kind: 'acceptance' }] : []),
+    ...(accept ? [{ kind: 'acceptance' }] : []),
   ];
 }
 
@@ -74,9 +88,9 @@ function render(boxes) {
   return `${drawn.join('\n').trimStart()}\n\n<!-- agent-boxes ${safe(JSON.stringify({ v: VERSION, boxes }))} -->`;
 }
 
-// the section an output's comment ends with: empty with no box to draw, null with no `boxes` key
-function sectionOf(output) {
-  const boxes = boxesOf(output);
+// the section an output's comment ends with: empty with no box to draw, null when boxesOf is
+function sectionOf(output, approves) {
+  const boxes = boxesOf(output, approves);
   return boxes && render(boxes);
 }
 
@@ -101,4 +115,4 @@ function questionsOf(output) {
   return lines.length ? `${ASKED}\n\n${lines.join('\n')}` : '';
 }
 
-module.exports = { boxesOf, render, sectionOf, questionsOf };
+module.exports = { offersAcceptance, boxesOf, render, sectionOf, questionsOf };

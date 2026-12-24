@@ -40,7 +40,8 @@ inputs:
   schema:
     description: >
       The output schema for the turn, inline JSON or a path, the caller's choice; empty for none.
-      It becomes the `output` field beside the action's own.
+      It becomes the `output` field beside the action's own. When its `boxes` offer the
+      `acceptance` kind, a `ready` output ends with a box that approves it; no other does.
     required: false
     default: ""
   append_system_prompt:
@@ -55,6 +56,13 @@ inputs:
     description: "`quiet`: the prompt is the turn only when the thread has nothing new. `always`: every run, quoted above the reply. `lead`: every run, followed by the thread's unseen messages, which the turn answers."
     required: false
     default: quiet
+  unseen:
+    description: >
+      `true`, with `prompt_when: always`: the thread's trusted messages since this session's last
+      answer that the prompt does not already give follow the prompt, so a turn started off the
+      thread hears what its sender never had. Each answer then marks how far it read.
+    required: false
+    default: "false"
   header:
     description: "A markdown template above the reply: {{ output.<field> }}, {{ link:output.<field> }} (a link to that file, its wiki page in a wiki submodule), {{ run_url }}, {{ session_id }}, {{ number }}, {{ blob }}. Empty, no header."
     required: false
@@ -268,6 +276,7 @@ runs:
       NUMBER: ${{ inputs.number || github.event.issue.number || github.event.pull_request.number }}
       PROMPT: ${{ inputs.prompt }}
       PROMPT_WHEN: ${{ inputs.prompt_when }}
+      UNSEEN: ${{ inputs.unseen }}
       TRUSTED_IDS: ${{ inputs.trusted || format('{0},{1}', env.CLAUDE_OWNER_ID, env.CLAUDE_TRUSTED_BOTS) }}
       TRUSTED_BOTS: ${{ inputs.trusted || env.CLAUDE_TRUSTED_BOTS }}
       SESSION_KEY: ${{ inputs.session_key }}
@@ -370,6 +379,7 @@ runs:
     uses: actions/github-script@v9
     env:
       EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+      APPROVES: ${{ steps.setup.outputs.approves }}
     with:
       retries: 3
       script: |
@@ -423,6 +433,7 @@ runs:
     env:
       MODE: reply
       LIVE: ${{ steps.setup.outputs.live }}
+      APPROVES: ${{ steps.setup.outputs.approves }}
       IS_PR: ${{ steps.gather.outputs.is_pr }}
       TRUSTED_IDS: ${{ inputs.trusted || format('{0},{1}', env.CLAUDE_OWNER_ID, env.CLAUDE_TRUSTED_BOTS) }}
       TRUSTED_BOTS: ${{ inputs.trusted || env.CLAUDE_TRUSTED_BOTS }}
@@ -451,6 +462,7 @@ runs:
     env:
       MODE: part
       LIVE: ${{ steps.setup.outputs.live }}
+      APPROVES: ${{ steps.setup.outputs.approves }}
       IS_PR: ${{ steps.gather.outputs.is_pr }}
       TRUSTED_IDS: ${{ inputs.trusted || format('{0},{1}', env.CLAUDE_OWNER_ID, env.CLAUDE_TRUSTED_BOTS) }}
       TRUSTED_BOTS: ${{ inputs.trusted || env.CLAUDE_TRUSTED_BOTS }}

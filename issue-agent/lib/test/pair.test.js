@@ -87,7 +87,7 @@ function answered(over, output) {
   const temp = tmp();
   const file = path.join(temp, 's.json');
   fs.writeFileSync(file, JSON.stringify({ reply: 'Planned.', output }));
-  return { RUNNER_TEMP: temp, NUMBER: '12', COMMENT_ID: '21', LIVE: 'false', REPLY: 'Planned.', HEADER: '', PROMPT: '', SESSION_KEY: 'issue-12', THROUGH: 't', THROUGH_ID: '20', RUN_URL: RUN, STRUCTURED_FILE: file, ...over };
+  return { RUNNER_TEMP: temp, APPROVES: 'true', NUMBER: '12', COMMENT_ID: '21', LIVE: 'false', REPLY: 'Planned.', HEADER: '', PROMPT: '', SESSION_KEY: 'issue-12', THROUGH: 't', THROUGH_ID: '20', RUN_URL: RUN, STRUCTURED_FILE: file, ...over };
 }
 
 async function comments(env, github = fake.github()) {
@@ -102,11 +102,12 @@ const BOXES = [{ kind: 'acceptance' }];
 const SUB_ISSUES = [{ type: 'Feature', title: 'The reader', why: 'It merges on its own.' }];
 
 test('with comment/start the boxes are handed on beside the reply, not in it', async () => {
-  const env = answered({ MODE: 'part' }, { boxes: BOXES });
+  const env = answered({ MODE: 'part' }, { status: 'ready', boxes: BOXES });
   await comments(env);
   const dir = parts.dirOf(env, 12);
   assert.deepEqual(parts.partsOf(dir), ['Planned.']);
-  assert.equal(parts.boxesOf(dir), sectionOf({ boxes: BOXES }));
+  assert.equal(parts.boxesOf(dir), sectionOf({ status: 'ready', boxes: BOXES }, true));
+  assert.ok(parts.boxesOf(dir).includes('- [ ] Approve this'));
 });
 
 test('without comment/start the boxes close the reply, above the run link', async () => {
@@ -139,7 +140,7 @@ test('an empty reply leaves no boxes', async () => {
 const ENVELOPE = {
   report: 'The spec is ready.',
   sub_issues: SUB_ISSUES,
-  status: 'working',
+  status: 'ready',
   boxes: [
     { kind: 'acceptance' },
     { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
@@ -160,6 +161,35 @@ test('a task output\'s envelope: every kind of box is drawn as the contract\'s e
   const github = fake.github({ 'issues.updateComment': { id: 21 } });
   await comments(answered({ MODE: 'reply' }, ENVELOPE), github);
   assert.ok(github.calls[0].params.body.includes(`\n\n${EXAMPLE}\n\n<sub>[Run](${RUN})</sub>`));
+});
+
+test('a ready answer always ends with the box that approves it; any other answer never does', async () => {
+  const READY = '**Ready?**\n\n- [ ] Approve this\n\n<!-- agent-boxes {"v":1,"boxes":[{"kind":"acceptance"}]} -->';
+  const env = answered({ MODE: 'part' }, { status: 'ready', boxes: [] });
+  await comments(env);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), READY);
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply' }, { status: 'ready', boxes: [] }), github);
+  assert.ok(github.calls[0].params.body.includes(`Planned.\n\n${READY}\n\n<sub>[Run](${RUN})</sub>`));
+
+  for (const status of [{}, { status: 'working' }]) {
+    const waits = answered({ MODE: 'part' }, { ...status, boxes: BOXES });
+    await comments(waits);
+    assert.equal(parts.boxesOf(parts.dirOf(waits, 12)), '');
+    const posted = fake.github({ 'issues.updateComment': { id: 21 } });
+    await comments(answered({ MODE: 'reply' }, { ...status, boxes: BOXES }), posted);
+    assert.ok(posted.calls[0].params.body.includes(`Planned.\n\n<sub>[Run](${RUN})</sub>`));
+    assert.ok(!posted.calls[0].params.body.includes('agent-boxes'));
+  }
+});
+
+test('a task whose schema offers no acceptance ends a ready answer with no box to approve it', async () => {
+  const env = answered({ MODE: 'part', APPROVES: 'false' }, { status: 'ready', boxes: BOXES });
+  await comments(env);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), '');
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply', APPROVES: 'false' }, { status: 'ready', boxes: BOXES }), github);
+  assert.ok(!github.calls[0].params.body.includes('agent-boxes'));
 });
 
 const ASKED = questionsOf(ENVELOPE);
