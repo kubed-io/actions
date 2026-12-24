@@ -4,7 +4,8 @@ description: >
   first, else the base merged in the checkout, where a submodule pointer (the docs wiki)
   moves to its remote's head when that head holds both sides and the changelog's conflict
   hunks keep both sides' lines. Any other conflict is left for the PR's agent, and an agent's
-  PR is sent the dispatch (`event-type`) that says so. A base that changed a
+  PR is sent the dispatch (`event-type`) that says so and wears the label `conflict` while it
+  lasts. A base that changed a
   workflow file, which the App may not write, is left for a person, and an agent's PR is told
   so once. A family's branch (`issue-<P>`) the update moved is then followed: its sub-issues'
   PRs are brought up to date too, each base once a run. The merge commit is
@@ -39,6 +40,13 @@ inputs:
       dispatches nothing.
     required: false
     default: issue-
+  label:
+    description: >
+      The label an agent's PR wears while its base does not merge into it, created where the
+      repository lacks it, and taken off once the PR is current, updated or merged. Empty turns
+      it off.
+    required: false
+    default: conflict
   event-type:
     description: >
       The `repository_dispatch` an agent's PR that needs something is sent as. `agent-code`, the
@@ -77,6 +85,7 @@ runs:
       PREFIX: ${{ inputs.prefix }}
       PULL_REQUEST: ${{ inputs.pull-request }}
       EVENT_TYPE: ${{ inputs.event-type }}
+      LABEL: ${{ inputs.label }}
     with:
       github-token: ${{ steps.app.outputs.token }}
       script: |

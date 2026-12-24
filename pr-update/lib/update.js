@@ -336,7 +336,8 @@ async function askPerson({ github, owner, repo, base, prefix, pr, workflows }) {
 
 // Who hears that an agent's PR needs something. `agent-code` is the old flow's: its route takes
 // any reason it does not know for a code turn, so it hears of a conflict and nothing else.
-// `branch-update` starts no workflow: it reaches n8n as the App's webhook, which hears every state.
+// `branch-update` starts no workflow and hears every state, as the webhook of an App that is
+// subscribed to `repository_dispatch`.
 const OLD_EVENT = 'agent-code';
 const EVENTS = [OLD_EVENT, 'branch-update'];
 
@@ -505,6 +506,32 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
   return { ...row, result: `${result}${await say({ state: 'conflict', baseSha: await baseHead(), headSha: done, paths, wiki: paths })}` };
 }
 
+// The label says on the PR itself that its base does not merge into it: a listener gets
+// `pull_request.labeled` and `unlabeled` without subscribing to `repository_dispatch`. Rows that
+// say nothing either way (a live turn, a person's merge, a branch that moved, a failure) leave it
+const CONFLICTED = /^needs its agent/;
+const CLEAN = /^(current|updated|merged)/;
+
+async function mark({ github, core, owner, repo, label, prefix, pr, result }) {
+  if (!label || !prefix || !pr.head.ref.startsWith(prefix)) return;
+  const has = (pr.labels || []).some((l) => l.name.toLowerCase() === label.toLowerCase());
+  const at = { owner, repo, issue_number: pr.number };
+  try {
+    if (CONFLICTED.test(result) && !has) {
+      try {
+        await github.rest.issues.createLabel({ owner, repo, name: label, color: 'b60205', description: 'The base does not merge into this branch' });
+      } catch (e) {
+        if (e.status !== 422) throw e;
+      }
+      await github.rest.issues.addLabels({ ...at, labels: [label] });
+    } else if (CLEAN.test(result) && has) {
+      await github.rest.issues.removeLabel({ ...at, name: label });
+    }
+  } catch (e) {
+    if (e.status !== 404) core.warning(`#${pr.number}: the ${label} label: ${e.message}`);
+  }
+}
+
 // a family's branch (`issue-<P>`), the base of its sub-issues' PRs
 const FAMILY = /^issue-\d+$/;
 // a row whose PR's head this run moved
@@ -515,7 +542,7 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
 // takes all of its own. `self` is this run, never a live turn of its own.
-async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, env = process.env, visited = new Set(), only = '', self = '', live = null }) {
+async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = 'conflict', env = process.env, visited = new Set(), only = '', self = '', live = null }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
   changelog = changelog.replace(/^\.\//, '');
@@ -535,12 +562,13 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
       row = { number: pr.number, branch: pr.head.ref, result: `failed: ${e.message.split('\n')[0]}` };
       core.warning(`#${pr.number}: ${e.message}`);
     }
+    await mark({ github, core, owner, repo, label, prefix, pr, result: row.result });
     core.info(`#${row.number} ${row.branch}: ${row.result}`);
     rows.push(row);
   }
   for (const row of rows.slice()) {
     if (!moved(row) || !FAMILY.test(row.branch) || visited.has(row.branch)) continue;
-    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, env, visited, self, live });
+    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, label, env, visited, self, live });
     rows.push(...followed.map((r) => ({ ...r, base: r.base || row.branch })));
   }
   // the checkout back where the job had it
@@ -577,7 +605,7 @@ async function run({ github, context, core, exec }) {
   const top = await git(exec, env.GITHUB_WORKSPACE || process.cwd(), ['rev-parse', '--show-toplevel'], { ok: true });
   if (top.code) throw new Error('no checkout: run actions/checkout first');
   const gitEnv = { ...env, ...authEnv(core, env.TOKEN, env.GITHUB_SERVER_URL) };
-  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
+  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, label: env.LABEL ?? 'conflict', env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
   core.setOutput('results', JSON.stringify(rows));
   await core.summary.addRaw(summaryOf(base, rows)).write();
 }
