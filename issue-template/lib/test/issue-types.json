@@ -1,0 +1,53 @@
+{
+  "data": {
+    "repository": {
+      "issueTypes": {
+        "nodes": [
+          {
+            "name": "Task",
+            "description": "A specific piece of work",
+            "isEnabled": true,
+            "pinnedFields": [
+              {"__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{"name": "Urgent"}, {"name": "High"}, {"name": "Medium"}, {"name": "Low"}]},
+              {"__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{"name": "High"}, {"name": "Medium"}, {"name": "Low"}]},
+              {"__typename": "IssueFieldSingleSelect", "name": "Stage", "description": "Where the agent flow has the issue", "fullDatabaseId": "107", "options": [{"name": "Spec"}, {"name": "Build"}]}
+            ]
+          },
+          {
+            "name": "Bug",
+            "description": "An unexpected problem or behavior",
+            "isEnabled": true,
+            "pinnedFields": [
+              {"__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{"name": "Urgent"}, {"name": "High"}, {"name": "Medium"}, {"name": "Low"}]},
+              {"__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{"name": "High"}, {"name": "Medium"}, {"name": "Low"}]}
+            ]
+          },
+          {
+            "name": "Feature",
+            "description": "A request, idea, or new functionality",
+            "isEnabled": true,
+            "pinnedFields": [
+              {"__typename": "IssueFieldSingleSelect", "name": "Priority", "description": "Current importance level assigned to this issue", "fullDatabaseId": "101", "options": [{"name": "Urgent"}, {"name": "High"}, {"name": "Medium"}, {"name": "Low"}]},
+              {"__typename": "IssueFieldDate", "name": "Start date", "description": "Date when work on issue will begin", "fullDatabaseId": "102"},
+              {"__typename": "IssueFieldDate", "name": "Target date", "description": "Expected completion date for this issue", "fullDatabaseId": "103"},
+              {"__typename": "IssueFieldSingleSelect", "name": "Effort", "description": "Relative level of effort for completing this issue", "fullDatabaseId": "104", "options": [{"name": "High"}, {"name": "Medium"}, {"name": "Low"}]},
+              {"__typename": "IssueFieldSingleSelect", "name": "Stage", "description": "Where the agent flow has the issue", "fullDatabaseId": "107", "options": [{"name": "Spec"}, {"name": "Build"}]}
+            ]
+          },
+          {
+            "name": "Epic",
+            "description": "A larger goal delivered through sub-issues",
+            "isEnabled": true,
+            "pinnedFields": []
+          },
+          {
+            "name": "Chore",
+            "description": "Switched off in this repository",
+            "isEnabled": false,
+            "pinnedFields": []
+          }
+        ]
+      }
+    }
+  }
+}

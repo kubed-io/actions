@@ -2,7 +2,8 @@ name: Agent Output
 description: |
   A turn's result, left for the runner to hand off: one JSON object in the file the runner names
   in RUNNER_HANDOFF, with the agent, the issue or PR, the address, the conversation, the turn,
-  how the turn ended, its session and comment, and the schema's part of its structured output.
+  how the turn ended, its session and comment, the pull request and the commit it left when it
+  has them, and the schema's part of its structured output.
   The runner hands the file off after the job; this action reaches no network. Run it under
   `if: always()` after issue-agent, so a failed turn reports too. Without RUNNER_HANDOFF it
   writes nothing, and it never fails the job.
@@ -45,6 +46,16 @@ inputs:
     description: issue-agent's `comment_id`.
     required: false
     default: ""
+  pr:
+    description: The turn's pull request, its number; empty for none.
+    required: false
+    default: ""
+  sha:
+    description: |
+      The head commit of the turn's branch once its changes are committed, all 40 characters;
+      empty for none.
+    required: false
+    default: ""
   structured_file:
     description: issue-agent's `structured_file`, read for its `output` field.
     required: false
@@ -66,6 +77,8 @@ runs:
       OUTCOME: ${{ inputs.outcome }}
       SESSION_ID: ${{ inputs.session_id }}
       COMMENT_ID: ${{ inputs.comment_id }}
+      PR: ${{ inputs.pr }}
+      SHA: ${{ inputs.sha }}
       STRUCTURED_FILE: ${{ inputs.structured_file }}
     with:
       script: |

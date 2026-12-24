@@ -77,6 +77,22 @@ test('the envelope: reply and notes always; the toggles add theirs; the output s
   assert.deepEqual(optional.required, ['reply', 'notes']);
 });
 
+// a task that answers the review threads in its own output, as the runner's `fix` does
+const OWN_THREADS = { type: 'array', description: 'The task\'s own.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, resolve: { type: 'boolean' } }, required: ['id', 'reply', 'resolve'] } };
+const FIX = { type: 'object', additionalProperties: false, properties: { commit_message: { type: 'string' }, threads: OWN_THREADS }, required: ['commit_message', 'threads'] };
+
+test('the envelope: a task with `threads` of its own gets no second one beside its output', () => {
+  const own = setup.envelope({ outputSchema: FIX, review: true, threads: true });
+  assert.deepEqual(Object.keys(own.properties), ['reply', 'notes', 'review', 'output']);
+  assert.deepEqual(own.properties.output.properties.threads, OWN_THREADS);
+  assert.deepEqual(own.required, ['reply', 'notes', 'output']);
+  // threads off: the task's own stays the task's
+  assert.deepEqual(Object.keys(setup.envelope({ outputSchema: FIX, threads: false }).properties), ['reply', 'notes', 'output']);
+  // a schema that only mentions the word elsewhere has none of its own
+  const other = { type: 'object', properties: { summary: { type: 'string', description: 'threads' } }, required: ['threads'] };
+  assert.deepEqual(Object.keys(setup.envelope({ outputSchema: other, threads: true }).properties), ['reply', 'notes', 'threads', 'output']);
+});
+
 test('flags: the agent, schema, MCP servers and their resource tools, overrides, session', () => {
   const args = setup.flags({
     agentsFile: '/t/agents.json', agent: 'plan', schema: '{"type":"object"}', mcpFile: '/t/mcp.json', mcpServers: ['kb'],
@@ -147,6 +163,21 @@ test('run: the agent file, the system prompt, the envelope on a PR, and a resume
   assert.equal(core.outputs.resumed, 'true');
   assert.ok(core.outputs.args.includes(`--resume ${id}`));
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'issue-agent-mcp.json'), 'utf8')).mcpServers.kb.url, 'https://kb');
+});
+
+test('run: where the thread answers are read from follows the task\'s schema, on a PR with threads on', async () => {
+  const from = async ({ pr, schema, threads = '' }) => {
+    const { ws, github } = scene({ pr });
+    if (schema) fs.writeFileSync(path.join(ws, '.issue/roles/claude/agents/plan.schema.json'), JSON.stringify(schema));
+    process.env.THREADS = threads;
+    const core = fake.core();
+    await setup.run({ github, context: fake.context(), core });
+    return { from: core.outputs.threads_from, keys: Object.keys(schemaOf(core.outputs.args).properties) };
+  };
+  assert.deepEqual(await from({ pr: true }), { from: '', keys: ['reply', 'notes', 'review', 'threads', 'output'] });
+  assert.deepEqual(await from({ pr: true, schema: FIX }), { from: 'output', keys: ['reply', 'notes', 'review', 'output'] });
+  assert.deepEqual(await from({ pr: true, schema: FIX, threads: 'false' }), { from: '', keys: ['reply', 'notes', 'review', 'output'] });
+  assert.deepEqual(await from({ pr: false, schema: FIX }), { from: '', keys: ['reply', 'notes', 'output'] });
 });
 
 test('the scratchpad is there for the agent, and the contract says it is kept', async () => {
@@ -227,10 +258,12 @@ test('ignores fork_from when empty', async () => {
   assert.ok(!core.outputs.args.includes('--fork-session'));
 });
 
-test('the hook settings are the channel README\'s: hook.js on PostToolBatch, Stop and StopFailure', () => {
+test('the hook settings are the channel README\'s: hook.js on SessionStart, PostToolBatch, Stop and StopFailure', () => {
   const hook = [{ hooks: [{ type: 'command', command: 'bun /home/runner/channel/hook.js' }] }];
-  // StopFailure: a turn the Claude limit stopped says so in its ended (R-L12)
-  assert.deepEqual(setup.hookSettings(), { hooks: { PostToolBatch: hook, Stop: hook, StopFailure: hook } });
+  // SessionStart: a turn that only answers has no other hook before its answer, so what waited
+  // for it is handed over there. StopFailure: a turn the Claude limit stopped says so in its
+  // ended (R-L12)
+  assert.deepEqual(setup.hookSettings(), { hooks: { SessionStart: hook, PostToolBatch: hook, Stop: hook, StopFailure: hook } });
 });
 
 // the claude runner's env, with the channel's profile beside the others

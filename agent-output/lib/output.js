@@ -15,6 +15,8 @@ const addressOf = (repository, name) => `${repository.split('/').pop()}/${name}`
 
 const whole = (value) => (/^[1-9][0-9]*$/.test(String(value ?? '').trim()) ? Number(value) : null);
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// a commit by its full name: a branch or a short name could be another commit by the time it is read
+const commit = (value) => (/^[0-9a-f]{40}$/.test(String(value ?? '').trim()) ? String(value).trim() : null);
 
 function outputOf(file) {
   if (!file) return null;
@@ -32,9 +34,12 @@ function conclusionOf(outcome, conclusion) {
   return outcome === 'success' && conclusion === 'success' ? 'success' : 'failure';
 }
 
-function bodyOf({ repo, agent, number, address, context, turn, conclusion, outcome, sessionId, commentId, file }) {
+// `pr` and `sha` are keys only when given: a turn with no pull request writes the object it always did
+function bodyOf({ repo, agent, number, address, context, turn, conclusion, outcome, sessionId, commentId, pr, sha, file }) {
   const n = whole(number);
   const ended = conclusionOf(outcome, conclusion);
+  const pull = whole(pr);
+  const head = commit(sha);
   return {
     agent,
     number: n,
@@ -44,6 +49,8 @@ function bodyOf({ repo, agent, number, address, context, turn, conclusion, outco
     conclusion: ended,
     session_id: sessionId || '',
     comment_id: whole(commentId),
+    ...(pull ? { pr: pull } : {}),
+    ...(head ? { sha: head } : {}),
     output: ended === 'success' ? outputOf(file) : null,
   };
 }
@@ -71,6 +78,8 @@ async function run({ core, context, env = process.env }) {
       outcome: (env.OUTCOME || '').trim(),
       sessionId: (env.SESSION_ID || '').trim(),
       commentId: env.COMMENT_ID,
+      pr: env.PR,
+      sha: env.SHA,
       file: (env.STRUCTURED_FILE || '').trim(),
     }), core);
     fs.writeFileSync(file, JSON.stringify(body));

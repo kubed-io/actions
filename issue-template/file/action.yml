@@ -1,7 +1,8 @@
 name: Issue Template · File
 description: >
   Files what an agent filled against an issue form (issue-template's `form`), as GitHub files the
-  submitted form: the form's title prefix, `### <label>` sections, its labels and its issue type.
+  submitted form: the form's title prefix, `### <label>` sections, its labels and its issue type,
+  with the issue fields the agent filled. A type alone is filed with its description as the body.
   Then links it under `parent` and adds `labels`. A sub-issue of the same title under the same
   parent is taken as already filed.
 

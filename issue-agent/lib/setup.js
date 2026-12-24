@@ -133,6 +133,13 @@ const THREADS = {
   },
 };
 
+// a task that answers the review threads in its own output: a second `threads` beside it would
+// be the one the agent may leave empty
+function ownsThreads(outputSchema) {
+  const properties = outputSchema?.properties;
+  return !!properties && typeof properties === 'object' && Object.hasOwn(properties, 'threads');
+}
+
 // The action's own fields, with the output schema as `output`. Its $defs move to
 // the root, where its `#/$defs/…` references still point.
 function envelope({ outputSchema, review, threads }) {
@@ -143,7 +150,7 @@ function envelope({ outputSchema, review, threads }) {
   const required = ['reply', 'notes'];
   const schema = { type: 'object', additionalProperties: false, properties, required };
   if (review) properties.review = REVIEW;
-  if (threads) properties.threads = THREADS;
+  if (threads && !ownsThreads(outputSchema)) properties.threads = THREADS;
   if (outputSchema) {
     const { $defs, definitions, $schema, ...rest } = outputSchema;
     properties.output = rest;
@@ -159,10 +166,12 @@ function envelope({ outputSchema, review, threads }) {
 const CHANNEL_HOOK = 'bun /home/runner/channel/hook.js';
 const REPLY_TOOL = 'mcp__agent-flow__reply';
 
+// SessionStart: what waited for the turn before its session opened reaches it before its first
+// step, since a turn that only answers has no PostToolBatch before its answer.
 // StopFailure: a turn the Claude limit stopped tells its ended so (R-L12)
 function hookSettings(command = CHANNEL_HOOK) {
   const hook = [{ hooks: [{ type: 'command', command }] }];
-  return { hooks: { PostToolBatch: hook, Stop: hook, StopFailure: hook } };
+  return { hooks: { SessionStart: hook, PostToolBatch: hook, Stop: hook, StopFailure: hook } };
 }
 
 // The job's settings with the channel's hooks added: one file, since a second --settings
@@ -263,11 +272,8 @@ async function run({ github, context, core }) {
   const schemaText = fileOr(env.SCHEMA);
   const outputSchema = schemaText ? JSON.parse(schemaText) : null;
   const on = (v, dflt) => (v === '' || v == null ? dflt : v === 'true');
-  const schema = JSON.stringify(envelope({
-    outputSchema,
-    review: isPr && on(env.REVIEW, false),
-    threads: isPr && on(env.THREADS, true),
-  }));
+  const threads = isPr && on(env.THREADS, true);
+  const schema = JSON.stringify(envelope({ outputSchema, review: isPr && on(env.REVIEW, false), threads }));
 
   let mcpFile = '';
   let mcpServers = [];
@@ -328,6 +334,8 @@ async function run({ github, context, core }) {
   core.setOutput('session_id', session?.id || '');
   core.setOutput('live', String(!!channel));
   core.setOutput('lane', channel ? lane : '');
+  // where the step that answers the review threads finds them
+  core.setOutput('threads_from', threads && ownsThreads(outputSchema) ? 'output' : '');
   core.info(args);
 }
 

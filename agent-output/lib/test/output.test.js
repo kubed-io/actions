@@ -67,6 +67,34 @@ test('the file holds one object: the turn and the output of the structured file'
   assert.deepEqual(c.failures, []);
 });
 
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
+test('without a pull request and a commit the file is as it was, byte for byte', async () => {
+  const file = structured({ reply: 'Done.', output: { ready: true } });
+  const was = '{"agent":"spec","number":235,"address":"quick-mcp/spec-235","context":"spec-235","turn":"5f0c-abc","conclusion":"success","session_id":"sess-1","comment_id":4242,"output":{"ready":true}}';
+  assert.equal((await write({ STRUCTURED_FILE: file, TURN: '5f0c-abc' })).written, was);
+  assert.equal((await write({ STRUCTURED_FILE: file, TURN: '5f0c-abc', PR: '', SHA: '' })).written, was);
+  assert.equal((await write({ STRUCTURED_FILE: file, TURN: '5f0c-abc', PR: ' ', SHA: ' ' })).written, was);
+});
+
+test('the pull request and the commit go with the turn: a whole number and a 40-hex string', async () => {
+  const file = structured({ reply: 'Done.', output: { ready: true } });
+  const { written } = await write({ STRUCTURED_FILE: file, TURN: '5f0c-abc', PR: '51', SHA: ` ${SHA}\n` });
+  assert.equal(written, `{"agent":"spec","number":235,"address":"quick-mcp/spec-235","context":"spec-235","turn":"5f0c-abc","conclusion":"success","session_id":"sess-1","comment_id":4242,"pr":51,"sha":"${SHA}","output":{"ready":true}}`);
+  assert.deepEqual(Object.keys(body({ pr: '51' })).filter((k) => k === 'pr' || k === 'sha'), ['pr']);
+  assert.deepEqual(Object.keys(body({ sha: SHA })).filter((k) => k === 'pr' || k === 'sha'), ['sha']);
+});
+
+test('a pull request or a commit that is not one is left out', () => {
+  for (const pr of ['0', '-3', '1.5', '51abc', 'x', '#51', undefined, null]) assert.ok(!Object.hasOwn(body({ pr }), 'pr'), String(pr));
+  for (const sha of [SHA.slice(1), `${SHA}0`, SHA.toUpperCase(), SHA.replace('0', 'g'), 'main', undefined, null]) assert.ok(!Object.hasOwn(body({ sha }), 'sha'), String(sha));
+});
+
+test('a turn that failed still says its pull request and its commit', () => {
+  const b = body({ pr: '51', sha: SHA, conclusion: 'failure', outcome: 'failure' });
+  assert.deepEqual([b.conclusion, b.pr, b.sha, b.output], ['failure', 51, SHA, null]);
+});
+
 test('the file is replaced, not appended to', async () => {
   const { written } = await write({}, handoff('{"stale": true}\n'));
   assert.equal(JSON.parse(written).agent, 'spec');

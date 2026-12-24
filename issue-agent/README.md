@@ -60,7 +60,7 @@ The action wraps the `schema` it is given in its own:
 | `reply` | always | The answer, posted as written. |
 | `notes` | always | Kept in the description, whole, every turn. |
 | `review` | `review: true`, on a PR | `comments[]`: `path`, `line` (and `start_line`), `body`, `suggestion`. |
-| `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. |
+| `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. A `schema` with a `threads` of its own, in the same shape, gets no second one: its `output.threads` are the answers posted. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
 | `output` | `schema` given | The fields `schema` asks for. Its `open_questions` are listed and its `boxes` drawn, see [Open questions](#open-questions) and [Boxes](#boxes). |
 
@@ -133,8 +133,10 @@ goes wrong, a line in the log says so and the turn goes on without it.
 
 With `live_messages: true` on the claude runner, the owner's comments reach the agent while it
 works, and it can answer them at once. The run loads the runner's agent-flow channel
-(`$CLAUDE_MCP_PROFILES/channel.json`, merged into the one MCP file) and its `PostToolBatch`,
-`Stop` and `StopFailure` hooks (`--settings`), and allows `mcp__agent-flow__reply`. On
+(`$CLAUDE_MCP_PROFILES/channel.json`, merged into the one MCP file) and its `SessionStart`,
+`PostToolBatch`, `Stop` and `StopFailure` hooks (`--settings`), and allows
+`mcp__agent-flow__reply`. At `SessionStart` the agent is handed what was sent to the turn before
+its session opened, so a turn that answers without another tool call has read it too. On
 `StopFailure` the channel's `ended` says the Claude limit stopped the turn, and n8n runs it
 again after the reset (R-L12). It needs
 only the channel's profile on the runner; without it, it warns and runs as off. The hooks are merged into the `settings`
