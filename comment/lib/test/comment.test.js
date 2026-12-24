@@ -37,6 +37,7 @@ function thread() {
       return Object.assign(find(p), { body: p.body });
     },
     'issues.deleteComment': (p) => comments.splice(comments.indexOf(find(p)), 1) && null,
+    'issues.getComment': (p) => find(p),
     'issues.listComments': () => [...comments],
   });
   // what n8n does under an in-flight reply: the placeholder again, below it, the old one gone
@@ -543,4 +544,37 @@ test('a run that cannot be read keeps its placeholder, and the turn still gets i
   assert.equal(old.body, body);
   assert.match(core.notices.join('\n'), /run 5.*Resource not accessible/);
   assert.equal(t.comments.length, 2);
+});
+
+const NOTE = '> [!CAUTION]\n> **Nothing was committed.**';
+
+test('amend puts its note on top of the answer already posted, boxes and markers as they were', async () => {
+  const t = thread();
+  const body = `${state.TAG}\nBuild is done.\n\n<sub>[Run](${RUN})</sub>\n${state.seenMarker({ key: 'code-12', through: 't', id: '3' })}`;
+  const posted = t.make(body);
+  await comment.amend({ github: t.github, context, core: fake.core(), env: env({ INPUT_COMMENT_ID: String(posted.id), INPUT_NOTE: NOTE }) });
+  assert.equal(t.comments.length, 1);
+  assert.equal(t.comments[0].body, body.replace(`${state.TAG}\n`, `${state.TAG}\n${NOTE}\n\n`));
+  assert.deepEqual(state.readSeenFor(t.comments[0].body, 'code-12'), { key: 'code-12', through: 't', id: '3' });
+});
+
+test('amend edits a review\'s body when the answer went as one', async () => {
+  const github = fake.github({
+    'pulls.getReview': { body: `${state.TAG}\nDone.` },
+    'pulls.updateReview': (p) => p,
+  });
+  await comment.amend({ github, context, core: fake.core(), env: env({ INPUT_REVIEW_ID: '900', INPUT_NOTE: NOTE }) });
+  const sent = github.calls.find((c) => c.name === 'pulls.updateReview').params;
+  assert.equal(sent.pull_number, 12);
+  assert.equal(sent.review_id, 900);
+  assert.equal(sent.body, `${state.TAG}\n${NOTE}\n\nDone.`);
+});
+
+test('amend with no answer to put it on says it in a comment of its own, and with no note does nothing', async () => {
+  const t = thread();
+  await comment.amend({ github: t.github, context, core: fake.core(), env: env({ INPUT_NOTE: NOTE }) });
+  assert.equal(t.comments[0].body, `${state.TAG}\n${NOTE}`);
+  const quiet = thread();
+  await comment.amend({ github: quiet.github, context, core: fake.core(), env: env({ INPUT_NOTE: '  ' }) });
+  assert.deepEqual(quiet.comments, []);
 });

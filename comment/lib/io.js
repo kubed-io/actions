@@ -18,11 +18,14 @@ function client(token, env = process.env) {
     createComment: (p) => call('POST', `${at(p)}/${p.issue_number}/comments`, { body: p.body }),
     updateComment: (p) => call('PATCH', `${at(p)}/comments/${p.comment_id}`, { body: p.body }),
     deleteComment: (p) => call('DELETE', `${at(p)}/comments/${p.comment_id}`),
+    getComment: (p) => call('GET', `${at(p)}/comments/${p.comment_id}`),
     listComments: (p) => call('GET', `${at(p)}/${p.issue_number}/comments?per_page=${p.per_page || 30}&page=${p.page || 1}`),
   };
   const pulls = {
     get: ({ owner, repo, pull_number }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}`),
     listFiles: ({ owner, repo, pull_number, per_page = 30, page = 1 }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}/files?per_page=${per_page}&page=${page}`),
+    getReview: ({ owner, repo, pull_number, review_id }) => call('GET', `/repos/${owner}/${repo}/pulls/${pull_number}/reviews/${review_id}`),
+    updateReview: ({ owner, repo, pull_number, review_id, body }) => call('PUT', `/repos/${owner}/${repo}/pulls/${pull_number}/reviews/${review_id}`, { body }),
     createReview: ({ owner, repo, pull_number, ...review }) => call('POST', `/repos/${owner}/${repo}/pulls/${pull_number}/reviews`, review),
   };
   // a branch name in `basehead` may hold a slash

@@ -42,6 +42,24 @@ function structuredOf(messages) {
   return result?.structured_output ?? null;
 }
 
+// Only a box the flow draws can be ticked: a task line the agent wrote itself would look like
+// one and do nothing, so it is posted as a plain list item. A fenced block renders as written.
+function plain(text) {
+  let fence = '';
+  return text.split('\n').map((line) => {
+    const [, mark, rest] = /^[\s>]*(`{3,}|~{3,})(.*)$/.exec(line) || [];
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !rest.trim()) fence = '';
+      return line;
+    }
+    if (mark) {
+      fence = mark;
+      return line;
+    }
+    return line.replace(/^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)+)\[[ xX]\]\s+/, '$1');
+  }).join('\n');
+}
+
 // the envelope's reply when there is one; the message text otherwise
 function pick(text, structured) {
   if (typeof structured?.reply === 'string' && structured.reply.trim()) return structured.reply;
@@ -56,7 +74,7 @@ async function run({ core }) {
   // the sub-issues it suggests close the reply, as boxes Dr K ticks (proposal.js); an output with
   // `boxes` has them drawn with those, by comment.js
   const proposed = boxesOf(structured?.output, process.env.APPROVES === 'true') ? '' : render(structured?.output?.sub_issues);
-  const said = pick(extractReply(messages), structured);
+  const said = plain(pick(extractReply(messages), structured));
   const text = proposed && said.trim() ? `${said.trimEnd()}\n\n${proposed}` : said;
   let structuredFile = '';
   if (structured !== null) {
@@ -75,4 +93,4 @@ async function run({ core }) {
   core.info(`reply ${text.length} chars · ${turns} turns · $${cost} · ${denials} denials`);
 }
 
-module.exports = { extractReply, stats, structuredOf, pick, run };
+module.exports = { extractReply, stats, structuredOf, pick, plain, run };
