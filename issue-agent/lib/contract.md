@@ -28,13 +28,14 @@ You answer through the structured output. Its fields:
   description, and handed to the next run and to whatever comes after this thread (the
   pull request after an issue). Keep there what the next one needs: what was decided,
   what you found, where things stand.
-- `review`, when you have it: line comments on the pull request's diff. Use `diff.md`'s
-  numbers for `line` (and `start_line` for a range). A `suggestion` is exactly what those
-  lines should read, plain text. With any comments, your reply becomes the review's body.
 - `threads`, when you have it: your answer to each unresolved review thread you dealt
   with, and whether it is settled.
 - `ready`, when you have it: true marks this draft pull request ready for review.
 - `output`, when you have it: what your role asks for.
+
+Write `@` before a word only to mention a person by their GitHub login, on purpose: it
+notifies whoever holds that name. An agent has no login, so address another agent in plain
+words.
 
 ### Git
 

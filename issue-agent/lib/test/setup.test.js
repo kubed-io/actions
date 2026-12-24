@@ -65,13 +65,12 @@ test('the envelope: reply and notes always; the toggles add theirs; the output s
   assert.equal(bare.additionalProperties, false);
 
   const outputSchema = { type: 'object', properties: { commit_message: { $ref: '#/$defs/msg' } }, required: ['commit_message'], $defs: { msg: { type: 'string' } } };
-  const full = setup.envelope({ outputSchema, review: true, threads: true });
-  assert.deepEqual(Object.keys(full.properties), ['reply', 'notes', 'review', 'threads', 'output']);
+  const full = setup.envelope({ outputSchema, threads: true });
+  assert.deepEqual(Object.keys(full.properties), ['reply', 'notes', 'threads', 'output']);
   assert.deepEqual(full.required, ['reply', 'notes', 'output']);
   // the output schema's $defs move to the root, where its #/$defs references point
   assert.deepEqual(full.$defs, { msg: { type: 'string' } });
   assert.equal(full.properties.output.$defs, undefined);
-  assert.deepEqual(full.properties.review.properties.comments.items.required, ['path', 'line', 'body']);
 
   const optional = setup.envelope({ outputSchema: { type: 'object', properties: { x: { type: 'string' } } } });
   assert.deepEqual(optional.required, ['reply', 'notes']);
@@ -82,8 +81,8 @@ const OWN_THREADS = { type: 'array', description: 'The task\'s own.', items: { t
 const FIX = { type: 'object', additionalProperties: false, properties: { commit_message: { type: 'string' }, threads: OWN_THREADS }, required: ['commit_message', 'threads'] };
 
 test('the envelope: a task with `threads` of its own gets no second one beside its output', () => {
-  const own = setup.envelope({ outputSchema: FIX, review: true, threads: true });
-  assert.deepEqual(Object.keys(own.properties), ['reply', 'notes', 'review', 'output']);
+  const own = setup.envelope({ outputSchema: FIX, threads: true });
+  assert.deepEqual(Object.keys(own.properties), ['reply', 'notes', 'output']);
   assert.deepEqual(own.properties.output.properties.threads, OWN_THREADS);
   assert.deepEqual(own.required, ['reply', 'notes', 'output']);
   // threads off: the task's own stays the task's
@@ -159,7 +158,7 @@ test('run: the agent file, the system prompt, the envelope on a PR, and a resume
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(tmp, 'issue-agent-agents.json'), 'utf8'))), ['plan']);
   assert.ok(core.outputs.args.includes(`--agent 'plan'`));
   const schema = schemaOf(core.outputs.args);
-  assert.deepEqual(Object.keys(schema.properties), ['reply', 'notes', 'review', 'threads', 'output']);
+  assert.deepEqual(Object.keys(schema.properties), ['reply', 'notes', 'threads', 'output']);
   assert.equal(core.outputs.resumed, 'true');
   assert.ok(core.outputs.args.includes(`--resume ${id}`));
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'issue-agent-mcp.json'), 'utf8')).mcpServers.kb.url, 'https://kb');
@@ -174,9 +173,9 @@ test('run: where the thread answers are read from follows the task\'s schema, on
     await setup.run({ github, context: fake.context(), core });
     return { from: core.outputs.threads_from, keys: Object.keys(schemaOf(core.outputs.args).properties) };
   };
-  assert.deepEqual(await from({ pr: true }), { from: '', keys: ['reply', 'notes', 'review', 'threads', 'output'] });
-  assert.deepEqual(await from({ pr: true, schema: FIX }), { from: 'output', keys: ['reply', 'notes', 'review', 'output'] });
-  assert.deepEqual(await from({ pr: true, schema: FIX, threads: 'false' }), { from: '', keys: ['reply', 'notes', 'review', 'output'] });
+  assert.deepEqual(await from({ pr: true }), { from: '', keys: ['reply', 'notes', 'threads', 'output'] });
+  assert.deepEqual(await from({ pr: true, schema: FIX }), { from: 'output', keys: ['reply', 'notes', 'output'] });
+  assert.deepEqual(await from({ pr: true, schema: FIX, threads: 'false' }), { from: '', keys: ['reply', 'notes', 'output'] });
   assert.deepEqual(await from({ pr: false, schema: FIX }), { from: '', keys: ['reply', 'notes', 'output'] });
 });
 
