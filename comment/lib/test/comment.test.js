@@ -37,6 +37,7 @@ function thread() {
       return Object.assign(find(p), { body: p.body });
     },
     'issues.deleteComment': (p) => comments.splice(comments.indexOf(find(p)), 1) && null,
+    'issues.getComment': (p) => find(p),
     'issues.listComments': () => [...comments],
   });
   // what n8n does under an in-flight reply: the placeholder again, below it, the old one gone
