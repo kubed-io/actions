@@ -132,8 +132,10 @@ goes wrong, a line in the log says so and the turn goes on without it.
 
 With `live_messages: true` on the claude runner, the owner's comments reach the agent while it
 works, and it can answer them at once. The run loads the runner's agent-flow channel
-(`$CLAUDE_MCP_PROFILES/channel.json`, merged into the one MCP file) and its `PostToolBatch`,
-`Stop` and `StopFailure` hooks (`--settings`), and allows `mcp__agent-flow__reply`. On
+(`$CLAUDE_MCP_PROFILES/channel.json`, merged into the one MCP file) and its `SessionStart`,
+`PostToolBatch`, `Stop` and `StopFailure` hooks (`--settings`), and allows
+`mcp__agent-flow__reply`. At `SessionStart` the agent is handed what was sent to the turn before
+its session opened, so a turn that answers without another tool call has read it too. On
 `StopFailure` the channel's `ended` says the Claude limit stopped the turn, and n8n runs it
 again after the reset (R-L12). It needs
 only the channel's profile on the runner; without it, it warns and runs as off. The hooks are merged into the `settings`
