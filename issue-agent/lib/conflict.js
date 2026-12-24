@@ -175,6 +175,7 @@ function steps({ branch, base, workflows, links }) {
     'say in your reply that the branch conflicts, and take its changes as they stand.', '',
     `1. Merge in this checkout, never in another worktree: ${code(`git fetch origin ${base}`)}, then ${code(`git merge --no-commit --no-ff origin/${base}`)}.`,
     '   With changes already in the tree, `git stash` first and `git stash pop` after.',
+    '   Then `git submodule update --init`, before any edit, so a submodule the base moved is not put back.',
     '2. Settle each file\'s markers so that what both sides meant stays, and leave no marker. The commits above say why the base\'s side changed.',
     ...(links.length ? [`   In ${names(links)}, a submodule, edit the files in place so both sides' text stays, what only the base changed too, and run no git that changes it.`] : []),
     '3. `git add` every file you resolved, run the checks, and leave the merge uncommitted: the job\'s git/commit makes it a merge commit, the base its second parent.', '',
