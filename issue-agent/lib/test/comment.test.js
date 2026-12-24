@@ -24,7 +24,7 @@ test('the header template is filled from the run and the schema\'s output', () =
 
 test('a dispatch prompt is quoted above the answer, and no seen marker without a message', () => {
   const body = comment.reply({ prompt: 'Is it safe?\nShort.', text: 'Yes.', runUrl: RUN, seen: { key: 'k', through: '' } });
-  assert.ok(body.includes('> Is it safe?\n> Short.\n\nYes.'));
+  assert.ok(body.includes('<details><summary>What this answers</summary>\n\n> Is it safe?\n> Short.\n\n</details>\n\nYes.'));
   assert.ok(!body.includes('issue-agent-seen'));
 });
 
@@ -59,6 +59,15 @@ test('an empty reply fails the step', async () => {
   await comment.run({ github: fake.github(), context: fake.context(), core });
   assert.deepEqual(core.failures, ['the agent wrote no reply']);
   assert.equal(core.outputs.posted, undefined);
+});
+
+test('a message of another agent is linked above the fold, and quoted out of a slash command too', () => {
+  const said = (n, words) => `<!-- message https://github.com/x/y/issues/1#issuecomment-${n} -->\n${words}\n<!-- /message -->`;
+  const one = comment.answer({ prompt: `/fix x/y#3\n\nThese checks failed.\n\n${said(5, 'Use one name.\n</details>')}`, text: 'Done.' });
+  assert.equal(one, '<sub>In answer to [this message](https://github.com/x/y/issues/1#issuecomment-5)</sub>\n\n<details><summary>What this answers</summary>\n\n> Use one name.\n> </details>\n\n</details>\n\nDone.');
+  const two = comment.answer({ prompt: `${said(5, 'Yes.')}\n\nAlso sent:\n${said(6, 'No.')}`, text: 'Done.' });
+  assert.ok(two.startsWith('<sub>In answer to [message 1](https://github.com/x/y/issues/1#issuecomment-5), [message 2](https://github.com/x/y/issues/1#issuecomment-6)</sub>'));
+  assert.ok(two.includes('> Yes.') && two.includes('> No.'));
 });
 
 test('a prompt that is a slash command is not quoted: it is an instruction, not words in the thread', () => {

@@ -463,7 +463,7 @@ test('without comment/end, start\'s post turns the comment into the failure note
   const out = fake.core();
   await comment.post({ github: t.github, context, core: out, env: e });
   const body = t.comments[0].body;
-  assert.ok(body.startsWith(`${state.TAG}\n> Plan it\n\nPlanned.\n\n⚠️ I didn't finish this one.`));
+  assert.ok(body.startsWith(`${state.TAG}\n<details><summary>What this answers</summary>\n\n> Plan it\n\n</details>\n\nPlanned.\n\n⚠️ I didn't finish this one.`));
   assert.deepEqual(state.readSeenFor(body, 'plan'), { key: 'plan', through: 't1', id: '1' });
   assert.equal(out.notices.length, 1);
 

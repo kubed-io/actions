@@ -107,7 +107,7 @@ goes wrong, a line in the log says so and the turn goes on without it.
 | `settings` | `""` | Claude Code settings, inline JSON or a path, the caller's: a plugin and its agent, say; merged with the live hooks |
 | `append_system_prompt` | `""` | This job's extras, inline or a path |
 | `prompt` | `""` | The event's turn, for an event with no words |
-| `prompt_when` | `quiet` | `quiet`: only when nothing new; `always`: every run, quoted above the reply |
+| `prompt_when` | `quiet` | `quiet`: only when nothing new; `always`: every run, quoted above the reply, folded |
 | `unseen` | `false` | With `prompt_when: always`: the thread's trusted messages since the session's last answer follow the prompt, unless the prompt gives them; see [A turn started off the thread](#a-turn-started-off-the-thread) |
 | `header` | `""` | Template above the reply: `{{ output.<field> }}`, `{{ link:output.<field> }}` (the file's wiki page when it is in a wiki submodule, else its blob), `{{ run_url }}`, `{{ session_id }}`, `{{ number }}`, `{{ blob }}`. A header with output fields, none of them given, is left off |
 | `threads` | `true` | On a PR, the agent answers the unresolved review threads |
