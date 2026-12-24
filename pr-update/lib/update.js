@@ -542,7 +542,7 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
 // takes all of its own. `self` is this run, never a live turn of its own.
-async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = 'conflict', env = process.env, visited = new Set(), only = '', self = '', live = null }) {
+async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
   changelog = changelog.replace(/^\.\//, '');
@@ -605,7 +605,7 @@ async function run({ github, context, core, exec }) {
   const top = await git(exec, env.GITHUB_WORKSPACE || process.cwd(), ['rev-parse', '--show-toplevel'], { ok: true });
   if (top.code) throw new Error('no checkout: run actions/checkout first');
   const gitEnv = { ...env, ...authEnv(core, env.TOKEN, env.GITHUB_SERVER_URL) };
-  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, label: env.LABEL ?? 'conflict', env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
+  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, label: env.LABEL || '', env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
   core.setOutput('results', JSON.stringify(rows));
   await core.summary.addRaw(summaryOf(base, rows)).write();
 }

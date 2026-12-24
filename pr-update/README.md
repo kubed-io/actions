@@ -111,7 +111,7 @@ then committed together; `head_sha` is then that merge.
 
 ## The conflict label
 
-A PR whose head starts with `prefix` wears `label` (`conflict` by default; empty turns it off)
+With `label` set, `conflict` say (off by default), a PR whose head starts with `prefix` wears it
 while its base does not merge into it, so a listener hears of it as `pull_request.labeled` and
 `pull_request.unlabeled`, the base being the event's `pull_request.base.ref`.
 
@@ -181,7 +181,7 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 | `pull-request` | | One PR to bring up to date, its base read from it, in place of every PR on `base` |
 | `prefix` | `issue-` | The head prefix of the agents' PRs; empty dispatches nothing |
 | `event-type` | `agent-code` | The dispatch an agent's PR is sent: `agent-code` or `branch-update` |
-| `label` | `conflict` | The label of an agent's PR in conflict; empty turns it off |
+| `label` | | The label of an agent's PR in conflict, such as `conflict`; empty labels nothing |
 
 | Output | |
 |---|---|
