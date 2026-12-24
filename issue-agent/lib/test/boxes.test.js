@@ -51,6 +51,8 @@ test('each kind alone is its own block and the marker', () => {
   assert.ok(draw(choice('Which?', 'A'), choice('Which?', 'B')).startsWith('**Which?** Pick one.\n\n- [ ] A\n- [ ] B\n\n<!-- agent-boxes '));
   assert.ok(draw(choice('Which?', 'A', false)).startsWith('**Which?** Pick any.\n\n- [ ] A\n\n<!-- agent-boxes '));
   assert.ok(draw(sub('It breaks', 'It is on its own.', 'Bug')).startsWith('**Sub-issues** — tick one to file it\n\n- [ ] 🐛 Bug: It breaks — It is on its own.\n\n<!-- agent-boxes '));
+  assert.ok(draw(sub('Tidy the docs', 'No user sees it.', 'Task')).startsWith('**Sub-issues** — tick one to file it\n\n- [ ] 🔧 Task: Tidy the docs — No user sees it.\n\n<!-- agent-boxes '));
+  assert.equal(draw(sub('The whole', 'It is an epic of its own.', 'Epic')), '', 'nothing is an epic under another');
 });
 
 test('an idea is a box of its own under the choices, and its write-up is left out of the comment', () => {
@@ -189,6 +191,9 @@ test('open questions are a line each, with the sub-issue that asked', () => {
 });
 
 test('no open question: nothing; no key: nothing of its own', () => {
+  // the agent may name the sub-issue in its words already
+  assert.match(questionsOf({ open_questions: [{ text: 'Which name? (asked by sub-issue #12)', from: 12 }] }), /\n- Which name\? \(asked by sub-issue #12\)$/);
+  assert.match(questionsOf({ open_questions: [{ text: 'Is #120 the port?', from: 12 }] }), /\n- Is #120 the port\? \(#12\)$/);
   for (const list of [[], null, 'none', [null, {}, { text: ' \n ' }, { from: 3 }]]) assert.equal(questionsOf({ open_questions: list }), '');
   for (const output of [undefined, null, 'text', {}, { boxes: [ACCEPT] }]) assert.equal(questionsOf(output), null);
 });

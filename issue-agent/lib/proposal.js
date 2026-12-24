@@ -4,7 +4,7 @@
 
 const MARK = 'sub-issue-proposal';
 const HEADING = '**Sub-issues** — tick one to file it';
-const ICON = { Feature: '✨', Bug: '🐛' };
+const ICON = { Feature: '✨', Task: '🔧', Bug: '🐛' };
 
 // `-->` inside a title must not end the marker early
 const safe = (json) => json.replace(/>/g, '\\u003e');

@@ -6,7 +6,7 @@
 // contract: test/fixtures/agent-boxes.md is its example.
 
 const VERSION = 1;
-const ICON = { Feature: '✨', Bug: '🐛' };
+const ICON = { Feature: '✨', Task: '🔧', Bug: '🐛' };
 const IDEA_ICON = { Feature: '✨', Task: '🔧' };
 
 // U+2028 and U+2029 too: JavaScript's `^` matches after them, which would make a line to count
@@ -126,7 +126,8 @@ function questionsOf(output) {
   const lines = objects(output.open_questions)
     .map((q) => ({ text: oneLine(q.text), from: Number.isSafeInteger(q.from) && q.from > 0 ? q.from : 0 }))
     .filter((q) => q.text && !boxed.has(fold(q.text)))
-    .map((q) => `- ${untickable(shown(q.text))}${q.from ? ` (#${q.from})` : ''}`);
+    // its words may name the sub-issue already
+    .map((q) => `- ${untickable(shown(q.text))}${q.from && !new RegExp(`#${q.from}(?!\\d)`).test(q.text) ? ` (#${q.from})` : ''}`);
   return lines.length ? `${ASKED}\n\n${lines.join('\n')}` : '';
 }
 

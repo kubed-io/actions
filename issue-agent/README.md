@@ -192,7 +192,7 @@ answers, above the [boxes](#boxes):
 - Does it need auth? (#12)
 ```
 
-- `from` is the sub-issue that asked. An entry without `text` is left out, and with none left
+- `from` is the sub-issue that asked, shown unless the text names it already. An entry without `text` is left out, and with none left
   nothing is shown.
 - A question that the output's choice boxes ask in the same words is left to the boxes.
 - They go where the boxes go: in the comment or the review's body, by comment/end when it has
@@ -208,7 +208,7 @@ maintainer to tick:
 | `kind` | Its other keys | Drawn as |
 |---|---|---|
 | `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
-| `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
+| `sub-issue` | `title`, `why`, `type` (`Feature`, `Task` or `Bug`) | A sub-issue to file |
 | `idea` | `title`, `why`, `type` (`Feature` or `Task`), and the `body` its issue is filed with | An issue to file that stands alone. `body` is not in the comment: what reads the tick has it from the output |
 | `acceptance` | | "Approve this", when the output's `status` is `ready`, `schema` offers this kind and the issue is no epic |
 
