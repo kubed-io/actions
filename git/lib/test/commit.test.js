@@ -548,6 +548,17 @@ test('a merge that changes nothing is still committed, on the head\'s tree, with
   assert.equal(core.outputs.committed, 'true');
 });
 
+test("a merge keeps the base's submodule pointer over a checkout the turn never moved", async () => {
+  const root = setup();
+  fs.mkdirSync(path.join(root, 'wiki'));
+  const github = fake.github(treeRoutes());
+  // `git merge` moved the pointer in the index; the submodule's checkout stayed on the branch's
+  const exec = git(root, ['MM wiki'], { ...linked(root, { index: 'ba5e', head: 'abc', at: 'abc' }), 'rev-parse -q --verify MERGE_HEAD': 'main5\n' });
+  await commit.run({ github, context: fake.context(), core: fake.core(), exec });
+  assert.deepEqual(call(github, 'git.createTree').tree, [{ path: 'wiki', mode: '160000', type: 'commit', sha: 'ba5e' }]);
+  assert.deepEqual(call(github, 'git.createCommit').parents, ['head', 'main5']);
+});
+
 test('a merge that brings in a path `ignore` leaves out is refused, not committed without it', async () => {
   // the code agent's merge of main dropped main's .github/workflows/wiki.yml (selenium-flow#145)
   const root = setup({ files: { 'a.txt': 'a\n', '.github/workflows/wiki.yml': 'x' }, env: { IGNORE: '.github/workflows/**' } });

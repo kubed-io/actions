@@ -89,7 +89,7 @@ function refuse(file) {
 // other submodule change (edits inside it, an unmoved pointer, a deleted gitlink) cannot
 // be committed from here: asked for by `files`, that fails; swept up by "every change", it
 // is left out with a warning.
-async function checkSubmodules({ exec, core, root, patterns, paths }) {
+async function checkSubmodules({ exec, core, root, patterns, paths, merged = '' }) {
   const subs = submodulePaths(root);
   const inside = (p) => subs.some((s) => p.startsWith(`${s}/`));
   const explicit = patterns.length > 0;
@@ -113,7 +113,10 @@ async function checkSubmodules({ exec, core, root, patterns, paths }) {
     const linked = new Set([...index.keys(), ...head.keys()]);
     for (const p of linked) {
       // where `git add` would point it: the submodule's checkout, or a pointer already staged
-      const sha = index.has(p) ? (await checkedOut(exec, root, p)) || index.get(p) : '';
+      let sha = index.has(p) ? (await checkedOut(exec, root, p)) || index.get(p) : '';
+      // `git merge` moves a pointer in the index alone: a checkout still on HEAD's would undo
+      // the base's in the merge commit
+      if (merged && sha && sha === head.get(p)) sha = index.get(p);
       if (sha && sha !== head.get(p)) links.push({ path: p, sha });
       else if (explicit && index.has(p)) throw new Error(`${p} has no new commit to point at: commit inside the submodule first`);
       else drop(p);
@@ -330,8 +333,13 @@ async function commit({ github, context, core, exec }) {
     await submodules.push({ github, core, exec, root, subs, message, author: env.AUTHOR, auth: authEnv(core, env.TOKEN, env.GITHUB_SERVER_URL), target: branch, defaultBranch, startOf });
   }
 
+  // a merge the turn left for the job to commit (`git merge` stopped, resolved, not
+  // committed): the commit keeps what was merged as its second parent, or the branch never
+  // has it and the PR stays behind its base. createCommitOnBranch takes one parent only.
+  const merged = (await git(exec, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { ignoreReturnCode: true })).trim();
+
   const changes = parseStatus(await git(exec, ['status', '--porcelain=v1', '-z', '--untracked-files=all']));
-  let { kept: paths, links } = await checkSubmodules({ exec, core, root, patterns, paths: selected(changes, patterns, root) });
+  let { kept: paths, links } = await checkSubmodules({ exec, core, root, patterns, paths: selected(changes, patterns, root), merged });
 
   // `ignore` leaves changes out on purpose (workflow files a token cannot write, say),
   // and says so, so the caller can tell whoever made them
@@ -343,11 +351,6 @@ async function commit({ github, context, core, exec }) {
     core.warning(`left out by ignore: ${ignored.join(', ')}`);
   }
   core.setOutput('ignored', JSON.stringify(ignored));
-
-  // a merge the turn left for the job to commit (`git merge` stopped, resolved, not
-  // committed): the commit keeps what was merged as its second parent, or the branch never
-  // has it and the PR stays behind its base. createCommitOnBranch takes one parent only.
-  const merged = (await git(exec, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { ignoreReturnCode: true })).trim();
 
   // A merge cannot leave a path out. The commit names what was merged as a parent, so a
   // change it brought in and `ignore` dropped (a base's workflow file this token may not
