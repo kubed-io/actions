@@ -236,6 +236,10 @@ lists the boxes in the order of their lines, so what reads a tick needs no text 
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is
 the reader's.
 
+A choice may also have a `question_key` and a `key`, and a sub-issue a `key`: names that stay the
+same when a later answer asks or offers the same again. The marker carries them, and no line shows
+them, so what reads a tick can tell the same option in two comments.
+
 - With `comment_id`, comment/end writes them under everything else in the comment; without it they
   close the reply's comment. They are never in the `reply` output.
 - An answer that goes as a review (line comments) ends with them too, in the review's body: a

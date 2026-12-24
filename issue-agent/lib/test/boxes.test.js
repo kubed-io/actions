@@ -201,3 +201,24 @@ test('a question is one line of text: never a box, a marker or a second line', (
   assert.equal(read(`${section}\n\n${ready(ACCEPT)}`).lines.length, 1);
   assert.equal(read(section), null);
 });
+
+test('the marker keeps the keys an output gives its questions and options, and the lines do not show them', () => {
+  const store = (answer, more) => ({ ...choice('Which store?', answer), ...more });
+  const section = draw(
+    store('Redis', { question_key: 'store', key: 'redis' }),
+    store('A file', { question_key: 'store', key: ' file\n' }),
+    { ...sub('The reader'), key: 'reader' },
+  );
+  const { boxes, lines } = read(section);
+  assert.deepEqual(boxes, [
+    { ...choice('Which store?', 'Redis'), question_key: 'store', key: 'redis' },
+    { ...choice('Which store?', 'A file'), question_key: 'store', key: 'file' },
+    { ...sub('The reader'), key: 'reader' },
+  ]);
+  assert.deepEqual(lines, read(draw(choice('Which store?', 'Redis'), choice('Which store?', 'A file'), sub('The reader'))).lines);
+});
+
+test('a question has one key, its first box\'s, and a key that is no text is left out', () => {
+  const { boxes } = read(draw({ ...choice('Q?', 'A'), question_key: 'q', key: 7 }, { ...choice('Q?', 'B'), question_key: 'other', key: '' }));
+  assert.deepEqual(boxes, [{ ...choice('Q?', 'A'), question_key: 'q' }, { ...choice('Q?', 'B'), question_key: 'q' }]);
+});
