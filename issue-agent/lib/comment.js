@@ -15,12 +15,22 @@ const parts = require('../../comment/lib/parts');
 
 const SPINNER = '<img src="https://github.com/user-attachments/assets/5ac382c7-e004-429b-8e35-7feb3e8f9c6f" width="14px" height="14px" style="vertical-align: middle; margin-left: 4px;" />';
 
-// A dispatch's prompt is quoted above the answer, so the thread reads as it happened. A
-// slash command (an MCP prompt) is an instruction to the agent, not words in the thread.
+// what a prompt marks as a message of another agent: the comment it came from, and its words
+const MESSAGE = /<!-- message (https:\/\/[^\s>]+) -->\n([\s\S]*?)\n<!-- \/message -->/g;
+
+// A dispatch's prompt is quoted above the answer, so the thread reads as it happened: folded, since
+// it can be long, with the link of each message it holds in sight. A slash command (an MCP prompt)
+// is an instruction to the agent, not words in the thread, and only the messages in it are quoted.
+// Every line inside the fold is a quote, so nothing quoted can end it early, and who reads the
+// answer back can leave the fold out.
 function quote(prompt) {
   const text = (prompt || '').trim();
-  if (!text || text.startsWith('/')) return '';
-  return `${text.split('\n').map((l) => `> ${l}`).join('\n')}\n\n`;
+  const messages = [...text.matchAll(MESSAGE)];
+  const said = text.startsWith('/') ? messages.map((m) => m[2].trim()).join('\n\n') : text;
+  if (!said) return '';
+  const links = [...new Set(messages.map((m) => m[1]))];
+  const from = links.map((url, i) => `[${links.length > 1 ? `message ${i + 1}` : 'this message'}](${url})`).join(', ');
+  return `${from ? `<sub>In answer to ${from}</sub>\n\n` : ''}<details><summary>What this answers</summary>\n\n${said.split('\n').map((l) => `> ${l}`).join('\n')}\n\n</details>\n\n`;
 }
 
 function placeholder({ prompt, runUrl, runId }) {

@@ -65,7 +65,7 @@ It reads those runs with `runs_token`, which needs `actions: read` in a private 
 | `github_token` | required | The App's, as issue-agent's |
 | `runs_token` | `github_token` | Reads runs (`actions: read`), for a lost run's placeholder |
 | `number` | the event's | The issue or PR |
-| `prompt` | `""` | Quoted above "Working on it…" and the failure note |
+| `prompt` | `""` | Quoted above "Working on it…" and the failure note, folded, with the link of each message it marks |
 | `live` | `true` | Mark it with the run; `false` never moves |
 | `run_url` | this run's | The run link on the comment |
 
