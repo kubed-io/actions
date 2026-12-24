@@ -211,7 +211,7 @@ maintainer to tick:
 |---|---|---|
 | `choice` | `question`, `answer`, `pick_one` | One answer under its question, with "Pick one." or "Pick any." |
 | `sub-issue` | `title`, `why`, `type` (`Feature` or `Bug`) | A sub-issue to file |
-| `acceptance` | | "Approve this", when the output's `status` is `ready` |
+| `acceptance` | | "Approve this", when the output's `status` is `ready` and `schema` offers this kind |
 
 ```json
 {
@@ -225,8 +225,10 @@ maintainer to tick:
 ```
 
 Choices come first, by question, then sub-issues, then the acceptance box. A box without a key it
-needs is left out. The acceptance box follows the output's `status`: a `ready` output has one
-whether it offered one or not, and under any other status, or none, an offered one is not drawn.
+needs is left out. The acceptance box is drawn when the output's `status` is `ready` and `schema`
+offers the kind, with an item of `boxes.items` whose `kind` is the `const` `acceptance`. Such a
+task's `ready` output has one whether it listed one or not. With no `schema`, a schema without the
+kind, or any other status, none is drawn.
 The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
 lists the boxes in the order of their lines, so what reads a tick needs no text of a line
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is

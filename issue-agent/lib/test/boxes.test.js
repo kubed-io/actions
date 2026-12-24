@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { boxesOf, render, sectionOf, questionsOf } = require('../boxes');
+const { boxesOf, render, sectionOf, questionsOf, offersAcceptance } = require('../boxes');
 const proposal = require('../proposal');
 const state = require('../state');
 const read = require('./read-boxes');
@@ -14,8 +14,8 @@ const ACCEPT = { kind: 'acceptance' };
 const choice = (question, answer, pick_one = true) => ({ kind: 'choice', question, answer, pick_one });
 const sub = (title, why = 'Why.', type = 'Feature') => ({ kind: 'sub-issue', title, why, type });
 const draw = (...boxes) => sectionOf({ boxes });
-// an output whose status is ready: the only one an acceptance box is drawn for
-const ready = (...boxes) => sectionOf({ status: 'ready', boxes });
+// a ready output of a task that offers acceptance: the only one an acceptance box is drawn for
+const ready = (...boxes) => sectionOf({ status: 'ready', boxes }, true);
 
 test('the contract\'s example is drawn byte for byte', () => {
   const section = ready(
@@ -78,7 +78,7 @@ test('an output without the key has no boxes of its own, not even from sub_issue
 
 test('sub_issues are drawn when no sub-issue box can be, and never beside one', () => {
   const item = { type: 'Bug', title: 'From the list', why: 'w' };
-  assert.deepEqual(boxesOf({ status: 'ready', boxes: [ACCEPT], sub_issues: [item] }), [{ kind: 'sub-issue', title: 'From the list', why: 'w', type: 'Bug' }, ACCEPT]);
+  assert.deepEqual(boxesOf({ status: 'ready', boxes: [ACCEPT], sub_issues: [item] }, true), [{ kind: 'sub-issue', title: 'From the list', why: 'w', type: 'Bug' }, ACCEPT]);
   assert.deepEqual(boxesOf({ boxes: [{ kind: 'sub-issue' }], sub_issues: [item, null] }).length, 1);
   assert.deepEqual(boxesOf({ boxes: [sub('A box')], sub_issues: [item] }), [sub('A box')]);
   assert.deepEqual(boxesOf({ boxes: [], sub_issues: 'none' }), []);
@@ -120,7 +120,8 @@ test('the acceptance box is drawn once', () => {
 
 test('a ready output that offered no acceptance box has one, drawn as an offered one is', () => {
   assert.equal(ready(), ready(ACCEPT));
-  assert.equal(sectionOf({ status: 'ready', boxes: null }), ready(ACCEPT));
+  assert.equal(sectionOf({ status: 'ready', boxes: null }, true), ready(ACCEPT));
+  assert.equal(sectionOf({ status: 'ready' }, true), ready(ACCEPT), 'status is all an output must have');
   const offered = [choice('Which store?', 'Redis'), choice('Which store?', 'A file'), sub('The reader', 'It merges on its own.')];
   assert.equal(ready(...offered), ready(...offered, ACCEPT));
   const { boxes, lines } = read(ready(...offered));
@@ -131,7 +132,7 @@ test('a ready output that offered no acceptance box has one, drawn as an offered
 
 test('an acceptance box is drawn for no status but ready: not in the lines, not in the marker', () => {
   for (const status of [undefined, null, '', 'working', 'stuck', 'Ready', true]) {
-    const output = (...boxes) => sectionOf({ ...(status === undefined ? {} : { status }), boxes });
+    const output = (...boxes) => sectionOf({ ...(status === undefined ? {} : { status }), boxes }, true);
     assert.equal(output(ACCEPT), '', `${status}: alone, no section and no marker`);
     const section = output(ACCEPT, choice('Which store?', 'Redis'), sub('The reader', 'It merges on its own.'));
     assert.equal(section, draw(choice('Which store?', 'Redis'), sub('The reader', 'It merges on its own.')), `${status}: the others as before`);
@@ -141,9 +142,23 @@ test('an acceptance box is drawn for no status but ready: not in the lines, not 
   }
 });
 
-test('a ready output without the key still has no boxes of its own', () => {
+test('a ready output of a task that offers no acceptance never has the box, whatever it sends', () => {
+  const offered = [choice('Which store?', 'Redis')];
+  assert.equal(sectionOf({ status: 'ready', boxes: [ACCEPT] }), '');
+  assert.equal(sectionOf({ status: 'ready', boxes: [ACCEPT, ...offered] }), draw(...offered));
   assert.equal(boxesOf({ status: 'ready' }), null);
   assert.equal(sectionOf({ status: 'ready', sub_issues: [sub('The reader')] }), null);
+});
+
+test('a schema offers acceptance when an item of its boxes is of that kind', () => {
+  const kind = (value) => ({ type: 'object', properties: { kind: { type: 'string', const: value } } });
+  const schema = (items) => ({ type: 'object', properties: { boxes: { type: 'array', items } } });
+  for (const items of [kind('acceptance'), { anyOf: [kind('choice'), kind('acceptance')] }, { oneOf: [kind('acceptance')] }]) {
+    assert.equal(offersAcceptance(schema(items)), true, JSON.stringify(items));
+  }
+  for (const none of [null, {}, { properties: {} }, schema(undefined), schema({ anyOf: [kind('choice'), kind('sub-issue')] })]) {
+    assert.equal(offersAcceptance(none), false, JSON.stringify(none));
+  }
 });
 
 test('the readers of the other markers find none in it', () => {

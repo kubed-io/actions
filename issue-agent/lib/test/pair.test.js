@@ -87,7 +87,7 @@ function answered(over, output) {
   const temp = tmp();
   const file = path.join(temp, 's.json');
   fs.writeFileSync(file, JSON.stringify({ reply: 'Planned.', output }));
-  return { RUNNER_TEMP: temp, NUMBER: '12', COMMENT_ID: '21', LIVE: 'false', REPLY: 'Planned.', HEADER: '', PROMPT: '', SESSION_KEY: 'issue-12', THROUGH: 't', THROUGH_ID: '20', RUN_URL: RUN, STRUCTURED_FILE: file, ...over };
+  return { RUNNER_TEMP: temp, APPROVES: 'true', NUMBER: '12', COMMENT_ID: '21', LIVE: 'false', REPLY: 'Planned.', HEADER: '', PROMPT: '', SESSION_KEY: 'issue-12', THROUGH: 't', THROUGH_ID: '20', RUN_URL: RUN, STRUCTURED_FILE: file, ...over };
 }
 
 async function comments(env, github = fake.github()) {
@@ -106,7 +106,7 @@ test('with comment/start the boxes are handed on beside the reply, not in it', a
   await comments(env);
   const dir = parts.dirOf(env, 12);
   assert.deepEqual(parts.partsOf(dir), ['Planned.']);
-  assert.equal(parts.boxesOf(dir), sectionOf({ status: 'ready', boxes: BOXES }));
+  assert.equal(parts.boxesOf(dir), sectionOf({ status: 'ready', boxes: BOXES }, true));
   assert.ok(parts.boxesOf(dir).includes('- [ ] Approve this'));
 });
 
@@ -181,6 +181,15 @@ test('a ready answer always ends with the box that approves it; any other answer
     assert.ok(posted.calls[0].params.body.includes(`Planned.\n\n<sub>[Run](${RUN})</sub>`));
     assert.ok(!posted.calls[0].params.body.includes('agent-boxes'));
   }
+});
+
+test('a task whose schema offers no acceptance ends a ready answer with no box to approve it', async () => {
+  const env = answered({ MODE: 'part', APPROVES: 'false' }, { status: 'ready', boxes: BOXES });
+  await comments(env);
+  assert.equal(parts.boxesOf(parts.dirOf(env, 12)), '');
+  const github = fake.github({ 'issues.updateComment': { id: 21 } });
+  await comments(answered({ MODE: 'reply', APPROVES: 'false' }, { status: 'ready', boxes: BOXES }), github);
+  assert.ok(!github.calls[0].params.body.includes('agent-boxes'));
 });
 
 const ASKED = questionsOf(ENVELOPE);

@@ -333,7 +333,7 @@ const BOXES = sectionOf({ status: 'ready', boxes: [
   { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
   { kind: 'sub-issue', title: 'The reader', why: 'It merges on its own.', type: 'Feature' },
   { kind: 'acceptance' },
-] });
+] }, true);
 const TICKABLE = ['- [ ] Redis', '- [ ] A file', '- [ ] ✨ Feature: The reader — It merges on its own.', '- [ ] Approve this'];
 // under the boxes: only the run link and the seen markers
 const closes = (body) => body.includes(`\n\n${BOXES}\n\n<sub>[Run](${RUN})</sub>\n<!--`);

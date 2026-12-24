@@ -115,7 +115,7 @@ async function run({ github, context, core }) {
   let seen = { key: env.SESSION_KEY, through: env.THROUGH, id: env.THROUGH_ID };
   const output = outputOf(env);
   const questions = questionsOf(output);
-  const boxes = sectionOf(output);
+  const boxes = sectionOf(output, env.APPROVES === 'true');
   if (env.MODE === 'part') {
     if (live) ({ seen } = await settle({ github, context, env, seen }));
     const dir = parts.dirOf(env, env.NUMBER);
