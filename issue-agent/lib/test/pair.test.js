@@ -8,7 +8,7 @@ const path = require('path');
 const state = require('../state');
 const thread = require('../thread');
 const comment = require('../comment');
-const { render, sectionOf, questionsOf } = require('../boxes');
+const { sectionOf, questionsOf } = require('../boxes');
 const parts = require('../../../comment/lib/parts');
 const fake = require('./fake');
 
@@ -151,8 +151,8 @@ const ENVELOPE = {
   ],
   open_questions: [{ text: 'Which port?' }],
 };
-// the contract's example less its acceptance box: the envelope proposes a sub-issue
-const EXAMPLE = render(ENVELOPE.boxes.filter((b) => b.kind !== 'acceptance'));
+// no acceptance box: the envelope proposes a sub-issue
+const EXAMPLE = sectionOf({ boxes: ENVELOPE.boxes });
 
 test('a task output\'s envelope: its choices and its sub-issue are drawn, and no acceptance box, either way', async () => {
   const env = answered({ MODE: 'part' }, ENVELOPE);
