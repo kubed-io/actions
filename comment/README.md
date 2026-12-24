@@ -93,8 +93,8 @@ Outputs: `comment_id`, empty when the answer went as a review or no step said an
 
 ### Line comments
 
-A step leaves them beside its part (issue-agent's `review: true`), or the workflow hands them
-to `review` from any task whose schema asks for them:
+A step leaves them beside its part (`comment/lib/parts.js`'s `addLines`), or the workflow hands
+them to `review` from any task whose schema asks for them:
 
 ```yaml
 - uses: kubed-io/actions/comment/end@main
@@ -135,7 +135,7 @@ line between, then the run link. Beside them:
 | `seen.json` | issue-agent | Each session's seen marker, one per key; the next turn of that session starts after it |
 | `questions.md` | issue-agent (an output with `open_questions`) | The open questions, listed above the boxes. One list: a later turn's replaces it, with none too |
 | `boxes.md` | issue-agent (an output with `boxes`) | The checkboxes that close the answer. One set: a later turn's replace it, with none too |
-| `lines.json` | issue-agent (`review: true`) | Line comments on one commit: `commit_id`, `inline` (on the diff), `outside` (off it) |
+| `lines.json` | a step that splits its own | Line comments on one commit: `commit_id`, `inline` (on the diff), `outside` (off it) |
 | `final.json` | comment/end | Written: start's post does nothing |
 
 issue-agent writes its reply (header and text), with `comment_id`. The workflow adds anything

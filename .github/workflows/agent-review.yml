@@ -229,7 +229,6 @@ jobs:
         prompt: ${{ env.REVIEW_PROMPT }}
         prompt_when: always
         header: ${{ needs.route.outputs.target == 'family' && env.FAMILY_HEADER || env.DEFAULT_HEADER }}
-        review: "true"
         threads: "false"
         # the Checks job's dispatch is github-actions': Claude starts only for an allowed bot
         trusted: ${{ env.CLAUDE_OWNER_ID }},${{ env.CLAUDE_TRUSTED_BOTS }},235398881,kubed-io[bot],41898282,github-actions
@@ -245,6 +244,8 @@ jobs:
         github_token: ${{ github.token }}
         number: ${{ needs.route.outputs.number }}
         comment_id: ${{ steps.agent.outputs.comment_id }}
+        review: ${{ toJSON(fromJSON(steps.agent.outputs.output || '{}').review) }}
+        review_sha: ${{ steps.agent.outputs.reviewed_sha }}
 
     # the verdict is the check: only `looks good` passes it
     - name: Set the Check

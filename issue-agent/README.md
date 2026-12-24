@@ -6,9 +6,8 @@ Your new comments are the turn, in your words. The agent answers with:
 - **a reply**, posted as a comment;
 - **notes**, kept collapsed at the bottom of the description: what the next run, or the
   pull request after an issue, starts from;
-- on a pull request, **line comments** and suggestions (`review: true`), handed to
-  [comment/end](../comment/), which posts the answer as one review with them under it, the
-  way Copilot reviews.
+- on a pull request, **line comments** and suggestions, when your `schema` asks for them,
+  for [comment/end](../comment/#line-comments) to post as one review.
 
 It does nothing else: no git, no workflow. Its structured response is its output, so the
 steps after it decide what to commit (`git/commit`), branch (`git/branch`) or open
@@ -59,7 +58,6 @@ The action wraps the `schema` it is given in its own:
 |-------|-|-|
 | `reply` | always | The answer, posted as written. |
 | `notes` | always | Kept in the description, whole, every turn. |
-| `review` | `review: true`, on a PR | `comments[]`: `path`, `line` (and `start_line`), `body`, `suggestion`. |
 | `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. A `schema` with a `threads` of its own, in the same shape, gets no second one: its `output.threads` are the answers posted. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
 | `output` | `schema` given | The fields `schema` asks for. Its `open_questions` are listed and its `boxes` drawn, see [Open questions](#open-questions) and [Boxes](#boxes). |
@@ -112,7 +110,7 @@ goes wrong, a line in the log says so and the turn goes on without it.
 | `prompt_when` | `quiet` | `quiet`: only when nothing new; `always`: every run, quoted above the reply |
 | `unseen` | `false` | With `prompt_when: always`: the thread's trusted messages since the session's last answer follow the prompt, unless the prompt gives them; see [A turn started off the thread](#a-turn-started-off-the-thread) |
 | `header` | `""` | Template above the reply: `{{ output.<field> }}`, `{{ link:output.<field> }}` (the file's wiki page when it is in a wiki submodule, else its blob), `{{ run_url }}`, `{{ session_id }}`, `{{ number }}`, `{{ blob }}`. A header with output fields, none of them given, is left off |
-| `review`, `threads` | `false`, `true` | The PR fields the agent gets |
+| `threads` | `true` | On a PR, the agent answers the unresolved review threads |
 | `session_key` | `""` | Resumable session |
 | `base` | `""` | The branch this turn's branch merges into, while it has no pull request; see [A branch in conflict](#a-branch-in-conflict) |
 | `trusted` | the runner's `CLAUDE_OWNER_ID`, `CLAUDE_TRUSTED_BOTS` | Ids and bots whose messages count |
@@ -249,8 +247,8 @@ the reader's.
 
 Given [comment/start](../comment/)'s `comment_id`, the thread comment is the pair's: the agent
 posts no placeholder, reply or failure note. Its reply goes to comment/end as a part, with its
-seen marker, and its line comments (`review: true`) go beside it, so comment/end posts the
-answer once: a comment, or one review with them under it. Its `comment_id` output is where the
+seen marker, so comment/end posts the answer once: a comment, or with line comments in its
+`review` input one review with them under it. Its `comment_id` output is where the
 comment is when it ends, since n8n may have moved it. Two runs in one job answer in one
 comment, and a second turn of the same session starts after the first's answer.
 
@@ -278,9 +276,8 @@ caller uses comment/start.
 
 `structured` (the whole response, JSON), `output` (the part `schema` asks for, JSON), `reply`,
 `number`, `comment_id` (with comment/start, where its comment is now), `head_sha`, `reviewed_sha`, `session_id`, `conclusion`.
-`reviewed_sha` is the commit the line comments are on: the checkout's when the turn ended, past
-`head_sha` when a push was brought in during it, and then line comments are checked against
-that commit's diff.
+`reviewed_sha` is the commit the checkout was at when the turn ended, past `head_sha` when a
+push was brought in during it: give it to comment/end's `review_sha`.
 
 ## Committing the turn
 

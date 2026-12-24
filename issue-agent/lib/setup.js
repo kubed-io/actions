@@ -95,30 +95,6 @@ function toAgent(parsed) {
   return { [name]: out };
 }
 
-const REVIEW = {
-  type: 'object',
-  additionalProperties: false,
-  description: 'Line comments on this pull request\'s diff (diff.md beside the thread files). With any, your reply is posted as the body of one review with these under it.',
-  properties: {
-    comments: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          path: { type: 'string' },
-          line: { type: 'integer', description: 'The new-side line, from diff.md; the last line of a range.' },
-          start_line: { type: 'integer', description: 'The first line of a range.' },
-          body: { type: 'string' },
-          suggestion: { type: 'string', description: 'Exactly what lines start_line..line should read, plain text, no fence.' },
-        },
-        required: ['path', 'line', 'body'],
-      },
-    },
-  },
-  required: ['comments'],
-};
-
 const THREADS = {
   type: 'array',
   description: 'Every unresolved review thread (reviews.md beside the thread files) you answered.',
@@ -143,14 +119,13 @@ function ownsThreads(outputSchema) {
 
 // The action's own fields, with the output schema as `output`. Its $defs move to
 // the root, where its `#/$defs/…` references still point.
-function envelope({ outputSchema, review, threads }) {
+function envelope({ outputSchema, threads }) {
   const properties = {
     reply: { type: 'string', description: 'Your answer to the person, markdown, posted exactly as written.' },
     notes: { type: 'string', description: 'Your notes on this thread, whole, every turn: what the next run, or the pull request after this issue, starts from.' },
   };
   const required = ['reply', 'notes'];
   const schema = { type: 'object', additionalProperties: false, properties, required };
-  if (review) properties.review = REVIEW;
   if (threads && !ownsThreads(outputSchema)) properties.threads = THREADS;
   if (outputSchema) {
     const { $defs, definitions, $schema, ...rest } = outputSchema;
@@ -277,7 +252,7 @@ async function run({ github, context, core }) {
   const outputSchema = schemaText ? JSON.parse(schemaText) : null;
   const on = (v, dflt) => (v === '' || v == null ? dflt : v === 'true');
   const threads = isPr && on(env.THREADS, true);
-  const schema = JSON.stringify(envelope({ outputSchema, review: isPr && on(env.REVIEW, false), threads }));
+  const schema = JSON.stringify(envelope({ outputSchema, threads }));
 
   let mcpFile = '';
   let mcpServers = [];
