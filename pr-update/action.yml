@@ -49,8 +49,8 @@ inputs:
   label:
     description: >
       A label, such as `conflict`, for an agent's PR to wear while its base does not merge into
-      it: created where the repository lacks it, and taken off once the PR is current, updated or
-      merged. Empty, the default, labels nothing.
+      it, a base with workflow files that a person must merge included: created where the repository
+      lacks it, and taken off once the PR is current, updated or merged. Empty, the default, labels nothing.
     required: false
     default: ''
   event-type:

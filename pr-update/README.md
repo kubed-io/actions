@@ -119,7 +119,11 @@ while its base does not merge into it, so a listener hears of it as `pull_reques
 |---|---|
 | `needs its agent` | added, and created first where the repository lacks it |
 | `current`, `updated`, `merged` | removed |
-| anything else (a live turn, a person's merge, a moved branch, a failure) | left as it is |
+| `needs a person`, with no live turn | added where GitHub says that the PR conflicts, removed where it says that it does not |
+| anything else (a live turn, a moved branch, a failure) | left as it is |
+
+The label says only that the PR conflicts. Whether its agent may settle that, or the base changed
+workflow files too, is the listener's to look up.
 
 A conflict under a live turn is not seen, as nothing is merged then; the next run finds it.
 A wiki merge that left markers is `merged`, so it is not labelled. The token's

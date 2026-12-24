@@ -185,7 +185,10 @@ function steps({ branch, base, workflows, links }) {
 async function report({ exec, root, branch, side, merge, behind }) {
   const state = { lines: LINES, files: 0, more: [] };
   const body = await sections({ exec, root, side, merge, state });
-  const workflows = records((await git(exec, root, ['diff', '--name-only', '-z', side.from, side.theirs, '--', '.github/workflows'])).out);
+  // one the branch has as the base does, put there by a person, is no change of the merge's commit
+  const changed = async (a, b) => records((await git(exec, root, ['diff', '--name-only', '-z', a, b, '--', '.github/workflows'])).out);
+  const lacking = new Set(await changed(side.ours, side.theirs));
+  const workflows = (await changed(side.from, side.theirs)).filter((f) => lacking.has(f));
   const links = merge.conflicts.filter((c) => isLink(c.stages)).map((c) => c.path);
   return [
     `# ${code(branch)} conflicts with ${code(side.base)}`, '',

@@ -225,6 +225,15 @@ test('a base that changed a workflow is a merge the job cannot commit: a person 
   assert.ok(!text.includes('git merge --no-commit'));
 });
 
+test("a workflow the base changed that the branch has as the base does, put there by a person, leaves the merge to the turn", async () => {
+  const CI = { '.github/workflows/ci.yml': 'on: push\n' };
+  const { text } = await gather(repo({
+    base: [[{ 'a.txt': swap('two', 'TWO'), ...CI }, 'base']], mine: [[{ 'a.txt': swap('two', 'mine'), ...CI }, 'mine']],
+  }));
+  assert.ok(!text.includes('a person must merge'));
+  assert.ok(text.includes('git merge --no-commit'));
+});
+
 test('a shallow checkout, a base that is not here, or git failing: one line in the log, and the turn goes on', async () => {
   const shallow = await gather({ ...repo({ base: [[{ 'a.txt': swap('two', 'TWO') }, 'base']], mine: [[{ 'a.txt': swap('two', 'mine') }, 'mine']], depth: 1 }) });
   assert.equal(shallow.got, null);
