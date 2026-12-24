@@ -8,9 +8,12 @@
 //
 // With line comments (lines.js), a step's or the `review` input's, the answer is one review
 // instead: the same body, the comments under it, and the placeholder goes. Either way, one post.
+//
+// A run whose runner was lost never reaches its post step, and its spinner stays: the next
+// start on the thread turns it into the failure note.
 
 const { placeholder, reply, failure } = require('../../issue-agent/lib/comment');
-const { seenMarker } = require('../../issue-agent/lib/state');
+const { seenMarker, isAgent } = require('../../issue-agent/lib/state');
 const { findPlaceholder } = require('../../issue-agent/lib/live');
 const parts = require('./parts');
 const lines = require('./lines');
@@ -55,13 +58,48 @@ async function write({ github, context, number, known, body }) {
   return (await github.rest.issues.createComment({ ...context.repo, issue_number: number, body })).data;
 }
 
+// a placeholder's last line, whether or not it has the run's marker (a `live: false` one has none)
+const SPINNING = /Working on it… <img [^>]*\/>\n\n<sub>\[Follow the run\]\((\S+?\/([^/\s]+\/[^/\s]+)\/actions\/runs\/(\d+)[^)\s]*)\)<\/sub>\s*$/;
+const MARKER = /<!-- issue-agent-placeholder \{[^}]*\} -->\n/;
+
+// The placeholders on the thread of runs that have ended: nothing will ever write them. Only a
+// run GitHub says is completed counts, so one that cannot be read is left as it is.
+async function closeLost({ github, runs, context, core, number }) {
+  const { owner, repo } = context.repo;
+  const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
+  for (const c of comments) {
+    const found = c.user?.type === 'Bot' && isAgent(c.body) && SPINNING.exec(c.body);
+    if (!found) continue;
+    const [spinning, url, of, id] = found;
+    const runId = Number(id);
+    // this run's own: another job of it may be writing
+    if (runId === context.runId || of.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
+    try {
+      const { data } = await runs.rest.actions.getWorkflowRun({ owner, repo, run_id: runId });
+      if (data.status !== 'completed') continue;
+      const note = failure({ runUrl: url }).split('\n').slice(1).join('\n');
+      const body = c.body.replace(MARKER, '').replace(spinning, () => note);
+      await github.rest.issues.updateComment({ owner, repo, comment_id: c.id, body });
+      core.info(`comment ${c.id}: run ${runId} ended without writing it`);
+    } catch (e) {
+      core.warning(`the placeholder of run ${runId} was left: ${e.message}`);
+    }
+  }
+}
+
 function runUrlOf(env) {
   return env.INPUT_RUN_URL || `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
 }
 
-async function start({ github, context, core, env = process.env }) {
+async function start({ github, runs = github, context, core, env = process.env }) {
   const number = Number(env.INPUT_NUMBER);
   if (!number) throw new Error('no issue or pull request: give `number`');
+  // an old spinner is no reason for this turn not to answer
+  try {
+    await closeLost({ github, runs, context, core, number });
+  } catch (e) {
+    core.warning(`earlier placeholders were not looked for: ${e.message}`);
+  }
   const runUrl = runUrlOf(env);
   const live = env.INPUT_LIVE !== 'false';
   const body = placeholder({ prompt: env.INPUT_PROMPT, runUrl, runId: live ? context.runId : 0 });

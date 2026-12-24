@@ -69,13 +69,14 @@ and `note`, which says why an entry has no annotations or no log, as for a check
 job. At most 10 failed runs, 5 annotations each and the last 30 lines of a log are kept.
 
 `pr-checks/rerun` re-runs a checks run's failed jobs, at most `max_attempts` runs in all
-(default 2), for a failure judged not the change's own: a flaky test, an outage. A run past
-the limit, or one that didn't fail, is left alone, and the output `rerun` says which.
+(default 2), for a failure judged not the change's own: a flaky test, an outage. Give it the
+run as `run_id`, or a branch as `ref` to re-run every failed run on its head. A run past the
+limit, or one that didn't fail, is left alone, and the output `rerun` says whether any ran.
 
 ```yaml
   - uses: kubed-io/actions/pr-checks/rerun@main
     with:
-      github_token: ${{ steps.app.outputs.token }}   # actions: write
-      run_id: ${{ needs.route.outputs.run_id }}
+      github_token: ${{ steps.app.outputs.token }}   # actions: write, contents: read
+      ref: ${{ needs.route.outputs.head }}
 ```
 

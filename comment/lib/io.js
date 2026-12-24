@@ -37,7 +37,10 @@ function client(token, env = process.env) {
       if (data.length < (params.per_page || 30)) return all;
     }
   }
-  return { rest: { issues, pulls, repos }, paginate };
+  const actions = {
+    getWorkflowRun: ({ owner, repo, run_id }) => call('GET', `/repos/${owner}/${repo}/actions/runs/${run_id}`),
+  };
+  return { rest: { actions, issues, pulls, repos }, paginate };
 }
 
 // GITHUB_OUTPUT and GITHUB_STATE take `name<<delimiter` blocks, so a value may hold anything
@@ -69,7 +72,9 @@ async function main(step, { soft = false } = {}) {
   const env = process.env;
   const out = core(env);
   try {
-    await require('./comment')[step]({ github: client(env.INPUT_GITHUB_TOKEN, env), context: context(env), core: out, env });
+    const github = client(env.INPUT_GITHUB_TOKEN, env);
+    const runs = env.INPUT_RUNS_TOKEN ? client(env.INPUT_RUNS_TOKEN, env) : github;
+    await require('./comment')[step]({ github, runs, context: context(env), core: out, env });
   } catch (e) {
     if (soft) out.warning(`comment/${step}: ${e.message}`);
     else out.setFailed(e.message);

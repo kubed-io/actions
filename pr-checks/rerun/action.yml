@@ -1,17 +1,23 @@
 name: PR Checks Re-run
 description: >
   Re-runs a checks run's failed jobs, at most max_attempts runs in all: for a failure someone
-  judged not the change's own (a flaky test, an outage). A run that failed again past the
-  limit, or that did not fail, is left alone.
+  judged not the change's own (a flaky test, an outage). The run is `run_id`, or else every
+  failed run on the head of `ref`. A run that failed again past the limit, or that did not
+  fail, is left alone.
 
 inputs:
   github_token:
-    description: A token that may re-run workflows (actions write).
+    description: A token that may re-run workflows (actions write); with `ref`, one that may read contents too.
     required: false
     default: ${{ github.token }}
   run_id:
-    description: The checks run whose failed jobs to re-run.
-    required: true
+    description: The checks run whose failed jobs to re-run; empty for those of `ref`.
+    required: false
+    default: ""
+  ref:
+    description: With no `run_id`, a branch, whose head's failed runs are the ones to re-run.
+    required: false
+    default: ""
   max_attempts:
     description: The most runs in all, the first included.
     required: false
@@ -31,6 +37,7 @@ runs:
     uses: actions/github-script@v9
     env:
       RUN_ID: ${{ inputs.run_id }}
+      REF: ${{ inputs.ref }}
       MAX_ATTEMPTS: ${{ inputs.max_attempts }}
     with:
       github-token: ${{ inputs.github_token }}

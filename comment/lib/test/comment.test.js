@@ -495,3 +495,52 @@ test('post with no state (start never posted) does nothing', async () => {
   await comment.post({ github, context, core: fake.core(), env: env() });
   assert.equal(github.calls.length, 0);
 });
+
+// runs GitHub can be asked about, by id
+function runsOf(status) {
+  return fake.github({
+    'actions.getWorkflowRun': (p) => {
+      if (status[p.run_id] instanceof Error) throw status[p.run_id];
+      return { status: status[p.run_id] };
+    },
+  });
+}
+
+// context's repository, so the placeholder's run link is this repository's
+const runLink = (id) => `https://github.com/kubed-io/selenium-flow/actions/runs/${id}/job/1`;
+
+test('start closes the placeholder of a run that ended without one: it lost its runner', async () => {
+  const t = thread();
+  const lost = t.make(agent.placeholder({ prompt: 'Build it\nnow', runUrl: runLink(5), runId: 5 }));
+  // a review's never moves, so it has no marker: its run is the link's
+  const unmarked = t.make(agent.placeholder({ runUrl: runLink(6) }));
+  const running = t.make(agent.placeholder({ runUrl: runLink(8), runId: 8 }));
+  const own = t.make(agent.placeholder({ runUrl: runLink(7), runId: 7 }));
+  const answer = t.make(agent.reply({ text: `Done. The thread said "Working on it…".`, runUrl: runLink(5) }));
+  const pasted = t.make(agent.placeholder({ runUrl: runLink(5), runId: 5 }));
+  pasted.user = { login: 'someone', type: 'User' };
+  const before = [running, own, answer, pasted].map((c) => c.body);
+
+  const core = fake.core();
+  core.saveState = () => {};
+  const runs = runsOf({ 5: 'completed', 6: 'completed', 8: 'in_progress' });
+  await comment.start({ github: t.github, runs, context, core, env: env({ INPUT_PROMPT: 'Again' }) });
+
+  assert.equal(lost.body, agent.failure({ prompt: 'Build it\nnow', runUrl: runLink(5) }));
+  assert.equal(unmarked.body, agent.failure({ runUrl: runLink(6) }));
+  assert.deepEqual([running, own, answer, pasted].map((c) => c.body), before);
+  assert.equal(t.comments.at(-1).body, agent.placeholder({ prompt: 'Again', runUrl: RUN, runId: 7 }), 'then its own');
+});
+
+test('a run that cannot be read keeps its placeholder, and the turn still gets its own', async () => {
+  const t = thread();
+  const old = t.make(agent.placeholder({ runUrl: runLink(5), runId: 5 }));
+  const body = old.body;
+  const core = fake.core();
+  core.saveState = () => {};
+  const forbidden = Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
+  await comment.start({ github: t.github, runs: runsOf({ 5: forbidden }), context, core, env: env() });
+  assert.equal(old.body, body);
+  assert.match(core.notices.join('\n'), /run 5.*Resource not accessible/);
+  assert.equal(t.comments.length, 2);
+});

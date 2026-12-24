@@ -3,12 +3,20 @@ description: >
   Opens a job's one thread comment: issue-agent's "Working on it…" with a link to the run,
   posted before anything else runs. The steps after it add to the answer and comment/end
   writes it, once. If comment/end never does, the end of the job turns the comment into the
-  failure note, keeping what the steps that finished had said.
+  failure note, keeping what the steps that finished had said. A job whose runner was lost
+  never gets there, so the next start on the thread turns its spinner into that note.
 
 inputs:
   github_token:
     description: Token for the thread; the App's, as issue-agent's.
     required: true
+  runs_token:
+    description: >
+      A token that may read this repository's runs (actions read), to tell a placeholder whose
+      run ended; `github_token` when empty. In a private repository one that may not leaves
+      such a placeholder as it is.
+    required: false
+    default: ""
   number:
     description: The issue or PR; defaults to the event's.
     required: false
