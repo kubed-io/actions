@@ -151,9 +151,10 @@ const ENVELOPE = {
   ],
   open_questions: [{ text: 'Which port?' }],
 };
-const EXAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'agent-boxes.md'), 'utf8').trimEnd();
+// no acceptance box: the envelope proposes a sub-issue
+const EXAMPLE = sectionOf({ boxes: ENVELOPE.boxes });
 
-test('a task output\'s envelope: every kind of box is drawn as the contract\'s example, either way', async () => {
+test('a task output\'s envelope: its choices and its sub-issue are drawn, and no acceptance box, either way', async () => {
   const env = answered({ MODE: 'part' }, ENVELOPE);
   await comments(env);
   assert.equal(parts.boxesOf(parts.dirOf(env, 12)), EXAMPLE);

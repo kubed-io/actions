@@ -7,7 +7,7 @@ const comment = require('../comment');
 const parts = require('../parts');
 const agent = require('../../../issue-agent/lib/comment');
 const state = require('../../../issue-agent/lib/state');
-const { sectionOf, questionsOf } = require('../../../issue-agent/lib/boxes');
+const { render, sectionOf, questionsOf } = require('../../../issue-agent/lib/boxes');
 const fake = require('../../../issue-agent/lib/test/fake');
 const readBoxes = require('../../../issue-agent/lib/test/read-boxes');
 
@@ -328,12 +328,12 @@ test('comments with no part are still an answer', async () => {
   assert.equal(out.outputs.review_id, '900');
 });
 
-const BOXES = sectionOf({ status: 'ready', boxes: [
+const BOXES = render([
   { kind: 'choice', question: 'Which store?', answer: 'Redis', pick_one: true },
   { kind: 'choice', question: 'Which store?', answer: 'A file', pick_one: true },
   { kind: 'sub-issue', title: 'The reader', why: 'It merges on its own.', type: 'Feature' },
   { kind: 'acceptance' },
-] }, true);
+]);
 const TICKABLE = ['- [ ] Redis', '- [ ] A file', '- [ ] ✨ Feature: The reader — It merges on its own.', '- [ ] Approve this'];
 // under the boxes: only the run link and the seen markers
 const closes = (body) => body.includes(`\n\n${BOXES}\n\n<sub>[Run](${RUN})</sub>\n<!--`);

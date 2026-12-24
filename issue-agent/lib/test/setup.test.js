@@ -208,6 +208,19 @@ test('approves says whether the schema the turn runs with offers acceptance', as
   }
 });
 
+test('an issue with sub-issues is approved by no box; a pull request\'s thread is no epic', async () => {
+  const offering = { type: 'object', properties: { boxes: { type: 'array', items: { type: 'object', properties: { kind: { const: 'acceptance' } } } } } };
+  const summary = (total) => ({ sub_issues_summary: { total } });
+  for (const [thread, approves] of [[summary(2), 'false'], [summary(0), 'true'], [{ ...summary(2), pull_request: {} }, 'true']]) {
+    scene();
+    const github = fake.github({ 'issues.get': { title: 'T', ...thread } });
+    process.env.SCHEMA = JSON.stringify(offering);
+    const core = fake.core();
+    await setup.run({ github, context: fake.context(), core });
+    assert.equal(core.outputs.approves, approves, JSON.stringify(thread));
+  }
+});
+
 test('a session key without a project dir name warns that resume is off', async () => {
   const { github } = scene();
   delete process.env.CLAUDE_CODE_PROJECT_DIR_NAME;
