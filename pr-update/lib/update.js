@@ -562,7 +562,8 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // family's branch this moved (its PR to main updated) is then a base too: its sub-issues' PRs
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
-// takes all of its own. A head under a `skip` prefix is left entirely alone. `self` is this run, never a live turn of its own.
+// takes all of its own. A head under a `skip` prefix is left entirely alone. `self` is this run,
+// never a live turn of its own.
 async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null, wait, skip = SKIP }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
