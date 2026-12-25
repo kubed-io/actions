@@ -36,9 +36,11 @@ function choicesOf(list) {
   return [...questions.values()].flat();
 }
 
+// `repo`, the repository to file it in where that is another one, is kept as it was given: whatever
+// files it says which it takes, and a box that lost it would be filed here
 function subIssuesOf(list) {
   return list
-    .map((i) => ({ kind: 'sub-issue', title: oneLine(i.title), why: oneLine(i.why), type: i.type, ...keysOf(i, 'key') }))
+    .map((i) => ({ kind: 'sub-issue', title: oneLine(i.title), why: oneLine(i.why), type: i.type, ...keysOf(i, 'repo', 'key') }))
     .filter((i) => i.title && i.why && Object.hasOwn(ICON, i.type));
 }
 
@@ -86,7 +88,7 @@ function headingOf(box) {
 
 function lineOf(box) {
   if (box.kind === 'choice') return `- [ ] ${shown(box.answer)}`;
-  if (box.kind === 'sub-issue') return `- [ ] ${ICON[box.type]} ${box.type}: ${shown(box.title)} — ${shown(box.why)}`;
+  if (box.kind === 'sub-issue') return `- [ ] ${ICON[box.type]} ${box.type}: ${shown(box.title)}${box.repo ? ` (in ${shown(box.repo)})` : ''} — ${shown(box.why)}`;
   if (box.kind === 'idea') return `- [ ] ${IDEA_ICON[box.type]} ${box.type}: ${shown(box.title)} — ${shown(box.why)}`;
   return '- [ ] Approve this';
 }
@@ -116,6 +118,14 @@ const fold = (text) => text.replace(/\s+/g, ' ').toLowerCase();
 // a line that opened with a task marker would be a checkbox, and only a box is one
 const untickable = (text) => text.replace(/^((?:(?:[-*+]|\d+[.)])\s+)*)\[(?=[ xX]\])/, '$1\\[');
 
+// the issue a question came from: a number, of this repository, or `owner/name#number`
+function askerOf(from) {
+  if (Number.isSafeInteger(from) && from > 0) return `#${from}`;
+  return typeof from === 'string' && /^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(from.trim()) ? from.trim() : '';
+}
+
+const names = (text, asker) => new RegExp(`${asker.replaceAll('.', '\\.')}(?!\\d)`, 'i').test(text);
+
 // The output's `open_questions`, listed above its boxes: each a line of text, which a reply
 // answers. Empty with none to list, null with no `open_questions` key. The envelope puts a
 // question with set answers in `boxes` instead, so one that drawn choice boxes ask is left to
@@ -124,10 +134,10 @@ function questionsOf(output) {
   if (!output || typeof output !== 'object' || !Object.hasOwn(output, 'open_questions')) return null;
   const boxed = new Set((boxesOf(output) || []).filter((b) => b.kind === 'choice').map((b) => fold(b.question)));
   const lines = objects(output.open_questions)
-    .map((q) => ({ text: oneLine(q.text), from: Number.isSafeInteger(q.from) && q.from > 0 ? q.from : 0 }))
+    .map((q) => ({ text: oneLine(q.text), from: askerOf(q.from) }))
     .filter((q) => q.text && !boxed.has(fold(q.text)))
     // its words may name the sub-issue already
-    .map((q) => `- ${untickable(shown(q.text))}${q.from && !new RegExp(`#${q.from}(?!\\d)`).test(q.text) ? ` (#${q.from})` : ''}`);
+    .map((q) => `- ${untickable(shown(q.text))}${q.from && !names(q.text, q.from) ? ` (${q.from})` : ''}`);
   return lines.length ? `${ASKED}\n\n${lines.join('\n')}` : '';
 }
 

@@ -185,6 +185,27 @@ test('the readers of the other markers find none in it', () => {
 
 const HEADING = '**Open questions** — answer in a reply';
 
+test('a sub-issue for another repository says so on its line, and the marker keeps the repository', () => {
+  const box = { ...sub('The plugin', 'It ships apart.', 'Task'), repo: 'example/other', key: 'plugin' };
+  assert.equal(draw(box), '**Sub-issues** — tick one to file it\n\n- [ ] 🔧 Task: The plugin (in example/other) — It ships apart.\n\n' +
+    '<!-- agent-boxes {"v":1,"boxes":[{"kind":"sub-issue","title":"The plugin","why":"It ships apart.","type":"Task","repo":"example/other","key":"plugin"}]} -->');
+  assert.deepEqual(read(draw(box)).boxes, [box]);
+  // from sub_issues too
+  const { kind, ...item } = box;
+  assert.deepEqual(boxesOf({ boxes: [], sub_issues: [item] }), [box]);
+  // what is no name of a repository is not dropped, or it would be filed here
+  assert.equal(boxesOf({ boxes: [{ ...box, repo: ' other\n' }] })[0].repo, 'other');
+  for (const none of ['', '  ', null, 7]) assert.equal('repo' in boxesOf({ boxes: [{ ...box, repo: none }] })[0], false);
+});
+
+test('a question of a sub-issue in another repository names it in full, once', () => {
+  const asked = (text, from) => questionsOf({ open_questions: [{ text, from }] }).split('\n').at(-1);
+  assert.equal(asked('Which port?', 'example/other#12'), '- Which port? (example/other#12)');
+  assert.equal(asked('Which port, for example/other#12?', 'example/other#12'), '- Which port, for example/other#12?');
+  assert.equal(asked('Which port, after example/other#120?', 'example/other#12'), '- Which port, after example/other#120? (example/other#12)');
+  for (const from of ['12', 'other#12', 'example/other', '<!-- x -->', {}]) assert.equal(asked('Which port?', from), '- Which port?');
+});
+
 test('open questions are a line each, with the sub-issue that asked', () => {
   const section = questionsOf({ open_questions: [{ text: 'Which port?' }, { text: 'Does it need auth?', from: 12 }] });
   assert.equal(section, `${HEADING}\n\n- Which port?\n- Does it need auth? (#12)`);
