@@ -5,7 +5,7 @@ before it runs. Reads only.
 
 | File | What is in it |
 |---|---|
-| `security.md` | Code scanning alerts open on the PR: new in this PR first, then those already on the base in files the PR changes, each with the thread the scanner opened on it; threads left open on alerts that are fixed or dismissed; whether a scan of the head is still running |
+| `security.md` | Code scanning alerts open on the PR: new in this PR first, then those already on the base in files the PR changes, each with the thread the scanner opened on it; threads left open on alerts that are fixed or dismissed; whether a scan of the head is still running. With nothing to list it says which: code scanning is off for the repository, no scan of the pull request yet, or no result and scanning may be off |
 | `checks.md` | The failure and warning annotations of every finished check on the head, except the scanner's own (those are `security.md`) |
 
 An alert keeps its own state: it is open until a scan stops finding it (fixed) or a human

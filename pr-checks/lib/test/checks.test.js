@@ -57,11 +57,40 @@ test('new alerts come first with their thread; old ones only where the PR touche
   assert.equal(core.outputs.pending, 'false');
 });
 
-test('a PR never scanned says so, and counts no alerts', async () => {
-  const { github, core, read } = setup({ 'codeScanning.listAlertsForRepo': () => fake.notFound() });
+// GitHub's own answers: a ref with no analysis, and a repository without the feature
+const answer = (status, message) => () => { throw Object.assign(new Error(message), { status }); };
+const unscanned = answer(404, 'no analysis found - https://docs.github.com/rest/code-scanning');
+const onlyPr = (fn) => (p) => (p.ref === 'refs/pull/7/merge' ? fn() : []);
+
+async function securityOf(listAlerts) {
+  const { github, core, read } = setup({ 'codeScanning.listAlertsForRepo': listAlerts });
   await checks.run({ github, context: fake.context(), core });
-  assert.match(read('security.md'), /No scan of this PR yet\./);
   assert.equal(core.outputs.new_alerts, '0');
+  return read('security.md');
+}
+
+test('a PR never scanned says so, and counts no alerts', async () => {
+  assert.match(await securityOf(onlyPr(unscanned)), /No scan of this PR yet\./);
+});
+
+test('a repository with code scanning off says nothing is expected', async () => {
+  for (const message of [
+    'Advanced Security must be enabled for this repository to use code scanning.',
+    'Code Security must be enabled for this repository to use code scanning.',
+    'Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.',
+  ]) {
+    const md = await securityOf(answer(403, message));
+    assert.match(md, /Code scanning is off for this repository: no scan is expected\./);
+    assert.ok(!md.includes('yet'));
+  }
+});
+
+test('with no result for the base either, or no access, scanning may be off', async () => {
+  for (const listAlerts of [unscanned, answer(403, 'Resource not accessible by integration')]) {
+    const md = await securityOf(listAlerts);
+    assert.match(md, /No code scanning result for this pull request; scanning may be off\./);
+    assert.ok(!md.includes('yet'));
+  }
 });
 
 test('a scan still running on the head is named, and pending', async () => {
