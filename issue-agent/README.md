@@ -229,7 +229,7 @@ offers the kind, with an item of `boxes.items` whose `kind` is the `const` `acce
 task's `ready` output has one whether it listed one or not. With no `schema`, a schema without the
 kind, or any other status, none is drawn. Nor on an epic, whose sub-issue boxes are what gets
 ticked: an answer that draws a sub-issue box (from `boxes` or `sub_issues`), or any answer on an
-issue that has sub-issues, open or closed. A pull request is never an epic by its sub-issues.
+issue of the type Epic or one that has sub-issues, open or closed. A pull request is never an epic by its sub-issues.
 The hidden marker under them, `<!-- agent-boxes {"v":1,"boxes":[...]} -->`,
 lists the boxes in the order of their lines, so what reads a tick needs no text of a line
 ([an example](lib/test/fixtures/agent-boxes.md)). This action only draws them: acting on a tick is

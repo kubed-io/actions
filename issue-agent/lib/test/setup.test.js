@@ -207,10 +207,11 @@ test('approves says whether the schema the turn runs with offers acceptance', as
   }
 });
 
-test('an issue with sub-issues is approved by no box; a pull request\'s thread is no epic', async () => {
+test('an issue with sub-issues, or of the type Epic, is approved by no box; a pull request\'s thread is no epic', async () => {
   const offering = { type: 'object', properties: { boxes: { type: 'array', items: { type: 'object', properties: { kind: { const: 'acceptance' } } } } } };
   const summary = (total) => ({ sub_issues_summary: { total } });
-  for (const [thread, approves] of [[summary(2), 'false'], [summary(0), 'true'], [{ ...summary(2), pull_request: {} }, 'true']]) {
+  for (const [thread, approves] of [[summary(2), 'false'], [summary(0), 'true'], [{ ...summary(2), pull_request: {} }, 'true'],
+    [{ ...summary(0), type: { name: 'Epic' } }, 'false'], [{ ...summary(0), type: { name: 'Feature' } }, 'true'], [{ ...summary(0), type: null }, 'true']]) {
     scene();
     const github = fake.github({ 'issues.get': { title: 'T', ...thread } });
     process.env.SCHEMA = JSON.stringify(offering);

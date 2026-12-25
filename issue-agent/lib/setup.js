@@ -216,13 +216,14 @@ async function run({ github, context, core }) {
   const number = Number(env.NUMBER) || 0;
   let isPr = false;
   let title = '';
-  // its sub-issues' own boxes are what gets ticked, so no box approves its answers
+  // its sub-issues' own boxes are what gets ticked, so no box approves its answers: of the type Epic it
+  // is one before the first of them is filed
   let epic = false;
   if (number) {
     const { data: thread } = await github.rest.issues.get({ ...context.repo, issue_number: number });
     title = thread.title || '';
     isPr = !!thread.pull_request;
-    epic = !isPr && !!thread.sub_issues_summary?.total;
+    epic = !isPr && (thread.type?.name === 'Epic' || !!thread.sub_issues_summary?.total);
   }
 
   const contract = fill(fs.readFileSync(path.join(__dirname, 'contract.md'), 'utf8'), { scratch });
