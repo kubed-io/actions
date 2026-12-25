@@ -34,12 +34,15 @@ function conclusionOf(outcome, conclusion) {
   return outcome === 'success' && conclusion === 'success' ? 'success' : 'failure';
 }
 
-// `pr` and `sha` are keys only when given: a turn with no pull request writes the object it always did
-function bodyOf({ repo, agent, number, address, context, turn, conclusion, outcome, sessionId, commentId, pr, sha, file }) {
+// `pr`, `sha` and `refused` are keys only when given: a turn with no pull request writes the object it always did.
+// A turn whose commit alone was refused has said something: its output goes with the reason, and the
+// conclusion stays the failure it is, for a reader that goes by that
+function bodyOf({ repo, agent, number, address, context, turn, conclusion, outcome, refused, sessionId, commentId, pr, sha, file }) {
   const n = whole(number);
   const ended = conclusionOf(outcome, conclusion);
   const pull = whole(pr);
   const head = commit(sha);
+  const why = ended === 'failure' && conclusion === 'success' ? String(refused ?? '').trim() : '';
   return {
     agent,
     number: n,
@@ -51,7 +54,8 @@ function bodyOf({ repo, agent, number, address, context, turn, conclusion, outco
     comment_id: whole(commentId),
     ...(pull ? { pr: pull } : {}),
     ...(head ? { sha: head } : {}),
-    output: ended === 'success' ? outputOf(file) : null,
+    ...(why ? { refused: why } : {}),
+    output: ended === 'success' || why ? outputOf(file) : null,
   };
 }
 
@@ -76,6 +80,7 @@ async function run({ core, context, env = process.env }) {
       turn: (env.TURN || '').trim(),
       conclusion: (env.CONCLUSION || '').trim(),
       outcome: (env.OUTCOME || '').trim(),
+      refused: env.REFUSED,
       sessionId: (env.SESSION_ID || '').trim(),
       commentId: env.COMMENT_ID,
       pr: env.PR,
