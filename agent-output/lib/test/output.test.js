@@ -134,6 +134,19 @@ test('success from issue-agent but a failed step: failure', () => {
   assert.equal(body({ outcome: 'success', conclusion: '' }).conclusion, 'failure');
 });
 
+test('a turn that succeeded and whose commit was refused: a failure, with the reason and its output', async () => {
+  const file = structured({ output: { status: 'working', commit_message: 'docs: the plan' } });
+  const { written } = await write({ STRUCTURED_FILE: file, OUTCOME: 'failure', REFUSED: ' branch moved\n' });
+  const b = JSON.parse(written);
+  assert.deepEqual([b.conclusion, b.refused, b.output], ['failure', 'branch moved', { status: 'working', commit_message: 'docs: the plan' }]);
+  // no reason, a turn that failed itself, one that was cancelled and one that succeeded have none
+  for (const over of [{ refused: '' }, { refused: ' ' }, { refused: 'x', conclusion: 'failure' }, { refused: 'x', outcome: 'cancelled' }]) {
+    const other = body({ file, outcome: 'failure', ...over });
+    assert.deepEqual([Object.hasOwn(other, 'refused'), other.output], [false, null], JSON.stringify(over));
+  }
+  assert.ok(!Object.hasOwn(body({ file, refused: 'x' }), 'refused'));
+});
+
 test('number 0 or empty: null; comment_id none: null; session_id none: empty', () => {
   for (const number of ['0', '', ' ', 'x', '-3']) assert.equal(body({ number }).number, null, number);
   assert.equal(body({ commentId: '' }).comment_id, null);

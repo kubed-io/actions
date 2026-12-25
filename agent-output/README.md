@@ -33,6 +33,7 @@ nothing.
 | `turn` | | The turn's id, from the dispatch that started it |
 | `conclusion` | | issue-agent's `conclusion`; empty when the turn never ran |
 | `outcome` | | The issue-agent step's `outcome` |
+| `refused` | | Why the commit of a turn that succeeded was refused; empty for none |
 | `session_id` | | issue-agent's `session_id` |
 | `comment_id` | | issue-agent's `comment_id` |
 | `pr` | | The turn's pull request, its number |
@@ -40,7 +41,8 @@ nothing.
 | `structured_file` | | issue-agent's `structured_file`, read for its `output` |
 
 The object's `conclusion` is `success` when both `outcome` and `conclusion` are, `cancelled`
-when the step was, and `failure` otherwise; `output` is kept only on a success. `pr` (a number)
+when the step was, and `failure` otherwise; `output` is kept only on a success, and on the failure of a
+turn that succeeded and says with `refused` why its commit was not made, which is then a key of the object too. `pr` (a number)
 and `sha` (40 hex characters) are keys of the object only when their inputs are given and are
 one; without them the object is the same as ever. Over 256 KiB, the object is written without
 `output`, its size in `oversize`. No outputs.

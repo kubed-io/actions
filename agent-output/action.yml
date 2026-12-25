@@ -38,6 +38,12 @@ inputs:
       The issue-agent step's `outcome`: `success` with a `success` conclusion is a success,
       `cancelled` is cancelled, anything else a failure.
     required: true
+  refused:
+    description: |
+      Why the commit of a turn that succeeded was refused, in a word or two; empty for none. The turn
+      is a failure all the same, and its output is kept, since its answer is posted.
+    required: false
+    default: ""
   session_id:
     description: issue-agent's `session_id`.
     required: false
@@ -75,6 +81,7 @@ runs:
       TURN: ${{ inputs.turn }}
       CONCLUSION: ${{ inputs.conclusion }}
       OUTCOME: ${{ inputs.outcome }}
+      REFUSED: ${{ inputs.refused }}
       SESSION_ID: ${{ inputs.session_id }}
       COMMENT_ID: ${{ inputs.comment_id }}
       PR: ${{ inputs.pr }}
