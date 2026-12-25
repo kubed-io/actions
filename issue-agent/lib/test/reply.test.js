@@ -42,8 +42,35 @@ test('no text is an empty reply', () => {
 });
 
 test('stats come from the result message', () => {
-  assert.deepEqual(reply.stats([user('x'), result]), { turns: 3, cost: 0.25, denials: 1 });
-  assert.deepEqual(reply.stats([]), { turns: 0, cost: 0, denials: 0 });
+  assert.deepEqual(reply.stats([user('x'), result]), { turns: 3, denials: 1 });
+  assert.deepEqual(reply.stats([]), { turns: 0, denials: 0 });
+});
+
+// the figures of three runs of one chain: a session's first turn, its next, and one forked from it
+test('the cost is what the turn spent: the result says the session\'s total, which a resumed or forked one starts with', () => {
+  const at = (total, before) => reply.costOf([user('x'), { ...result, total_cost_usd: total }], before);
+  assert.deepEqual(at(1.5005221999999998, ''), { turn: 1.5005222, session: 1.5005222 });
+  assert.deepEqual(at(2.0600374999999995, '1.5005221999999998'), { turn: 0.5595153, session: 2.0600375 });
+  assert.deepEqual(at(3.0878460999999997, '2.8877654999999995'), { turn: 0.2000806, session: 3.0878461 });
+  // a total under it is of a session that did not take it over
+  assert.deepEqual(at(0.25, '1.5'), { turn: 0.25, session: 0.25 });
+  assert.deepEqual(reply.costOf([], '1.5'), { turn: 0, session: 0 });
+});
+
+test('run says the cost of the turn, and beside it the total of the session', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'reply-')), 'claude-execution-output.json');
+  fs.writeFileSync(file, JSON.stringify([user('Hi'), text('Hello.'), { ...result, total_cost_usd: 3.0878460999999997 }]));
+  Object.assign(process.env, { EXECUTION_FILE: file, COST_BEFORE: '2.8877654999999995' });
+  const core = fake.core();
+  const said = [];
+  core.info = (line) => said.push(line);
+  try {
+    await reply.run({ core });
+  } finally {
+    delete process.env.COST_BEFORE;
+  }
+  assert.equal(core.outputs.cost, '0.2000806');
+  assert.deepEqual(said, ['reply 6 chars · 3 turns · $0.2000806 · session total $3.0878461 · 1 denials']);
 });
 
 test('run reads the execution file into outputs', async () => {

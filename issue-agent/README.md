@@ -280,7 +280,9 @@ caller uses comment/start.
 ## Outputs
 
 `structured` (the whole response, JSON), `output` (the part `schema` asks for, JSON), `reply`,
-`number`, `comment_id` (with comment/start, where its comment is now), `head_sha`, `reviewed_sha`, `session_id`, `conclusion`.
+`number`, `comment_id` (with comment/start, where its comment is now), `head_sha`, `reviewed_sha`, `session_id`, `cost`, `conclusion`.
+`cost` is what this turn spent, in USD. The `total_cost_usd` in the log is the session's total, which
+a resumed or forked session starts with.
 `reviewed_sha` is the commit the checkout was at when the turn ended, past `head_sha` when a
 push was brought in during it: give it to comment/end's `review_sha`.
 

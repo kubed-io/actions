@@ -260,6 +260,27 @@ test('resumes its own session once it exists', async () => {
   assert.ok(!core.outputs.args.includes('--fork-session'));
 });
 
+test('the cost a session starts with is the last its own transcript says: its own resumed, the parent\'s forked, none fresh', async () => {
+  const { github } = scene();
+  const said = (id, usd) => JSON.stringify({ type: 'cost-state', sessionId: id, totalCostUSD: usd });
+  const before = async () => {
+    const core = fake.core();
+    await setup.run({ github, context: fake.context(), core });
+    return core.outputs.cost_before;
+  };
+  Object.assign(process.env, { SESSION_KEY: 'issue-5/81', FORK_FROM: 'issue-5' });
+  assert.equal(await before(), '');
+  const idP = transcript('issue-5');
+  assert.equal(await before(), '');
+  const file = (id) => path.join(process.env.CLAUDE_CONFIG_DIR, `projects/-projects-kubed-io-selenium-flow/${id}.jsonl`);
+  // one of another session, one that is quoted, and a last line cut short count for nothing
+  fs.writeFileSync(file(idP), [said(idP, 1.5), said(idP, 2.5), said('other', 9), JSON.stringify({ type: 'user', message: said(idP, 8) }), said(idP, 7).slice(0, -3)].join('\n'));
+  assert.equal(await before(), '2.5');
+  const idM = transcript('issue-5/81');
+  fs.writeFileSync(file(idM), said(idM, 3.25) + '\n');
+  assert.equal(await before(), '3.25');
+});
+
 test('starts fresh when neither exists', async () => {
   const { github } = scene();
   const idM = setup.uuid5('https://github.com/kubed-io/selenium-flow#issue-5/81');

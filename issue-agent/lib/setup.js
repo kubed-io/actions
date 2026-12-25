@@ -195,6 +195,22 @@ function flags({ agentsFile, agent, schema, mcpFile, settingsFile, mcpServers = 
   return args.join(' ');
 }
 
+// What the session in this transcript had cost by its last turn, in USD, as Claude Code keeps it
+// there and starts from when it resumes or forks it; '' for a transcript that says nothing.
+function costIn(file, id) {
+  let cost = '';
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.includes('"cost-state"')) continue;
+    try {
+      const said = JSON.parse(line);
+      if (said.type === 'cost-state' && said.sessionId === id && Number.isFinite(said.totalCostUSD)) cost = String(said.totalCostUSD);
+    } catch {
+      // a line cut short by a turn that was killed, which Claude Code skips too
+    }
+  }
+  return cost;
+}
+
 async function run({ github, context, core }) {
   const env = process.env;
   const ws = env.GITHUB_WORKSPACE;
@@ -281,17 +297,21 @@ async function run({ github, context, core }) {
   // uuid5(repo + key) is the session id, so the same key resumes the same session
   // wherever Claude's sessions persist (the claude runner's /claude)
   let session = null;
+  let costBefore = '';
   if (env.SESSION_KEY) {
     if (!env.CLAUDE_CODE_PROJECT_DIR_NAME) core.warning('session_key is set but CLAUDE_CODE_PROJECT_DIR_NAME is not, so sessions cannot resume here');
     const idOf = (key) => uuid5(`https://github.com/${env.GITHUB_REPOSITORY}#${key}`);
     const home = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || '', '.claude');
-    const has = (id) => fs.existsSync(path.join(home, 'projects', env.CLAUDE_CODE_PROJECT_DIR_NAME || 'none', `${id}.jsonl`));
+    const transcript = (id) => path.join(home, 'projects', env.CLAUDE_CODE_PROJECT_DIR_NAME || 'none', `${id}.jsonl`);
+    const has = (id) => fs.existsSync(transcript(id));
     const id = idOf(env.SESSION_KEY);
     const name = title ? `${env.GITHUB_REPOSITORY.split('/').pop()}#${number} ${title}` : env.SESSION_KEY;
     session = { id, title: name, resumed: has(id) };
     // a new session starts as a fork of fork_from's, when that one has a transcript
     const from = (env.FORK_FROM || '').trim();
     if (!session.resumed && from && has(idOf(from))) session.fork = idOf(from);
+    const source = session.resumed ? id : session.fork;
+    if (source) costBefore = costIn(transcript(source), source);
   }
 
   const over = {
@@ -313,6 +333,7 @@ async function run({ github, context, core }) {
   core.setOutput('approves', String(!epic && offersAcceptance(outputSchema)));
   core.setOutput('resumed', String(!!session?.resumed));
   core.setOutput('session_id', session?.id || '');
+  core.setOutput('cost_before', costBefore);
   core.setOutput('live', String(!!channel));
   core.setOutput('lane', channel ? lane : '');
   // where the step that answers the review threads finds them
