@@ -583,21 +583,42 @@ test('the label comes off a PR that is current, updated or merged here', async (
   }
 });
 
-test('where nothing was learned about a conflict the label stays as it is: a live turn, a workflow change, a branch that moved', async () => {
+test('where nothing was learned about a conflict the label stays as it is: a live turn, a workflow change GitHub says nothing of, a branch that moved', async () => {
   const notFF = Object.assign(new Error('Update is not a fast forward'), { status: 422 });
   const cases = [
     { api: runs([turnOf('code-5')]) },
-    { api: { 'repos.compareCommitsWithBasehead': compared([LINT]), 'issues.listComments': [], 'issues.createComment': {} } },
+    { api: { 'repos.compareCommitsWithBasehead': compared([LINT]), 'issues.listComments': [], 'issues.createComment': {}, 'pulls.get': { mergeable: null } } },
     { updateBranch: refused(), routes: conflicted(DOCS), api: { 'git.updateRef': notFF } },
     { updateBranch: Object.assign(new Error('Server Error'), { status: 500 }) },
   ];
   for (const over of cases) {
     for (const prs of [[PR5], [labelled('conflict')]]) {
       const t = setup({ prs, ...over });
-      await t.go({ ...on, event: 'branch-update' });
+      await t.go({ ...on, event: 'branch-update', wait: async () => {} });
       assert.deepEqual(labelCalls(t), []);
     }
   }
+});
+
+test('a base that changed a workflow labels the PR where GitHub says that the two conflict too, and takes the label off where it says they do not', async () => {
+  const world = (mergeable) => ({ 'repos.compareCommitsWithBasehead': compared([LINT]), 'issues.listComments': [], 'issues.createComment': {}, 'pulls.get': mergeable });
+  const go = async (prs, mergeable, over = {}) => {
+    const t = setup({ prs, api: { ...world(mergeable), ...over } });
+    const waits = [];
+    const rows = await t.go({ ...on, event: 'branch-update', wait: async (ms) => { waits.push(ms); } });
+    assert.match(rows[0].result, /^needs a person: /);
+    return { calls: labelCalls(t), waits: waits.length, gets: called(t, 'pulls.get').length };
+  };
+  assert.deepEqual(await go([PR5], { mergeable: false }), { calls: ['issues.createLabel', 'issues.addLabels'], waits: 0, gets: 1 });
+  assert.deepEqual(await go([labelled('conflict')], { mergeable: false }), { calls: [], waits: 0, gets: 1 });
+  assert.deepEqual(await go([labelled('conflict')], { mergeable: true }), { calls: ['issues.removeLabel'], waits: 0, gets: 1 });
+  assert.deepEqual(await go([PR5], { mergeable: true }), { calls: [], waits: 0, gets: 1 });
+  // worked out only once it was asked, and not at all
+  let n = 0;
+  assert.deepEqual((await go([PR5], () => ({ mergeable: n++ ? false : null }))), { calls: ['issues.createLabel', 'issues.addLabels'], waits: 1, gets: 2 });
+  assert.deepEqual(await go([labelled('conflict')], { mergeable: null }), { calls: [], waits: 4, gets: 5 });
+  // under a live turn that merge is not asked for, so the label stays as it is
+  assert.deepEqual(await go([PR5], { mergeable: false }, runs([turnOf('code-5')])), { calls: [], waits: 0, gets: 0 });
 });
 
 test("only an agent's PR is labelled, and an empty label turns it off", async () => {

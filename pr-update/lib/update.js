@@ -508,23 +508,40 @@ async function updatePr({ github, core, exec, owner, repo, base, root, changelog
 
 // The label says on the PR itself that its base does not merge into it: a listener gets
 // `pull_request.labeled` and `unlabeled` without subscribing to `repository_dispatch`. Rows that
-// say nothing either way (a live turn, a person's merge, a branch that moved, a failure) leave it
+// say nothing either way (a live turn, a branch that moved, a failure) leave it, and so does a
+// person's merge of which GitHub does not say whether it conflicts
 const CONFLICTED = /^needs its agent/;
 const CLEAN = /^(current|updated|merged)/;
+const A_PERSONS = /^needs a person(?!.*, after a live turn)/;
 
-async function mark({ github, core, owner, repo, label, prefix, pr, result }) {
+// A base that changed workflow files is not merged here, so nothing says whether it would conflict,
+// and GitHub is asked: true, false, or null while it has not worked it out. It starts to when it is
+// asked, so it is asked again
+const TRIES = 5;
+async function conflicts({ github, owner, repo, pr, wait }) {
+  for (let i = 0; i < TRIES; i += 1) {
+    if (i) await wait(2000);
+    const { data } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
+    if (typeof data?.mergeable === 'boolean') return !data.mergeable;
+  }
+  return null;
+}
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function mark({ github, core, owner, repo, label, prefix, pr, result, wait = sleep }) {
   if (!label || !prefix || !pr.head.ref.startsWith(prefix)) return;
   const has = (pr.labels || []).some((l) => l.name.toLowerCase() === label.toLowerCase());
   const at = { owner, repo, issue_number: pr.number };
   try {
-    if (CONFLICTED.test(result) && !has) {
+    const asked = A_PERSONS.test(result) ? await conflicts({ github, owner, repo, pr, wait }) : null;
+    if ((CONFLICTED.test(result) || asked === true) && !has) {
       try {
         await github.rest.issues.createLabel({ owner, repo, name: label, color: 'b60205', description: 'The base does not merge into this branch' });
       } catch (e) {
         if (e.status !== 422) throw e;
       }
       await github.rest.issues.addLabels({ ...at, labels: [label] });
-    } else if (CLEAN.test(result) && has) {
+    } else if ((CLEAN.test(result) || asked === false) && has) {
       await github.rest.issues.removeLabel({ ...at, name: label });
     }
   } catch (e) {
@@ -542,7 +559,7 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
 // takes all of its own. `self` is this run, never a live turn of its own.
-async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null }) {
+async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null, wait }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
   changelog = changelog.replace(/^\.\//, '');
@@ -562,13 +579,13 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
       row = { number: pr.number, branch: pr.head.ref, result: `failed: ${e.message.split('\n')[0]}` };
       core.warning(`#${pr.number}: ${e.message}`);
     }
-    await mark({ github, core, owner, repo, label, prefix, pr, result: row.result });
+    await mark({ github, core, owner, repo, label, prefix, pr, result: row.result, wait });
     core.info(`#${row.number} ${row.branch}: ${row.result}`);
     rows.push(row);
   }
   for (const row of rows.slice()) {
     if (!moved(row) || !FAMILY.test(row.branch) || visited.has(row.branch)) continue;
-    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, label, env, visited, self, live });
+    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, label, env, visited, self, live, wait });
     rows.push(...followed.map((r) => ({ ...r, base: r.base || row.branch })));
   }
   // the checkout back where the job had it
