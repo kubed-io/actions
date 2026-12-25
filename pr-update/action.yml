@@ -46,6 +46,13 @@ inputs:
       dispatches nothing.
     required: false
     default: issue-
+  skip:
+    description: >
+      Head prefixes, comma-separated, of PRs that are left alone: not merged into, labelled or
+      dispatched. By default Renovate's and Dependabot's, which rebase their own branches. Empty
+      skips none.
+    required: false
+    default: renovate/,dependabot/
   label:
     description: >
       A label, such as `conflict`, for an agent's PR to wear while its base does not merge into
@@ -93,6 +100,7 @@ runs:
       PULL_REQUEST: ${{ inputs.pull-request }}
       EVENT_TYPE: ${{ inputs.event-type }}
       LABEL: ${{ inputs.label }}
+      SKIP: ${{ inputs.skip }}
     with:
       github-token: ${{ inputs.token || steps.app.outputs.token }}
       script: |

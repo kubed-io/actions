@@ -638,6 +638,38 @@ test("labelling that fails is a warning, and the PR's row stands", async () => {
   assert.deepEqual(await gone.go(on), [{ number: 5, branch: 'issue-5', result: 'updated' }]);
 });
 
+const BOTS = ['renovate/lodash-4.x', 'dependabot/npm_and_yarn/lodash-4.17.21']
+  .map((ref, i) => ({ number: 8 + i, head: { ref, sha: `bot${i}`, repo: { full_name: 'kubed-io/x' } } }));
+
+test("a bot's branch, which rebases itself, is skipped: nothing is compared, merged or labelled, and one line says why", async () => {
+  const t = setup({ prs: BOTS, updateBranch: refused(), routes: conflicted(OTHER) });
+  const core = fake.core();
+  const lines = [];
+  core.info = (line) => lines.push(line);
+  const why = (p) => `skipped: a ${p} branch keeps itself up to date`;
+  // a prefix that covers them would otherwise label and dispatch
+  assert.deepEqual(await t.go({ core, prefix: BOTS[0].head.ref.slice(0, 1), label: 'conflict' }), [
+    { number: 8, branch: BOTS[0].head.ref, result: why('renovate/') },
+    { number: 9, branch: BOTS[1].head.ref, result: why('dependabot/') },
+  ]);
+  assert.deepEqual(lines, [`#8 ${BOTS[0].head.ref}: ${why('renovate/')}`, `#9 ${BOTS[1].head.ref}: ${why('dependabot/')}`]);
+  assert.deepEqual(t.github.calls.map((c) => c.name), ['pulls.list']);
+  assert.deepEqual(ran(t, 'fetch'), []);
+});
+
+test('the prefixes skipped are the caller\'s: none given skips nothing, another skips its own', async () => {
+  assert.deepEqual((await setup({ prs: BOTS }).go({ skip: '' })).map((r) => r.result), ['updated', 'updated']);
+  const t = setup({ prs: [PR5, ...BOTS] });
+  assert.deepEqual((await t.go({ skip: ' issue- ,\n renovate/' })).map((r) => r.result), [
+    'skipped: a issue- branch keeps itself up to date', 'skipped: a renovate/ branch keeps itself up to date', 'updated']);
+});
+
+test("the action skips renovate's and dependabot's branches unless told otherwise", () => {
+  const action = fs.readFileSync(path.join(__dirname, '..', '..', 'action.yml'), 'utf8');
+  assert.match(action, /\n  skip:\n[\s\S]*?default: renovate\/,dependabot\/\n/);
+  assert.match(action, /SKIP: \$\{\{ inputs\.skip \}\}\n/);
+});
+
 test("a caller's own App token is used as it is, and none is minted", () => {
   const action = fs.readFileSync(path.join(__dirname, '..', '..', 'action.yml'), 'utf8');
   assert.match(action, /id: app\n\s+if: inputs\.token == ''\n/);

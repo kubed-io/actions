@@ -11,6 +11,7 @@ For every open PR whose base is `base` and whose head is in this repository:
 
 | Step | Result |
 |---|---|
+| The head starts with a `skip` prefix | `skipped: a <prefix> branch keeps itself up to date` |
 | The base is already in the head | `current` |
 | The base changed a workflow file, which the App may not write | `needs a person: <paths>`; an agent's PR is told once, by a comment, ` (asked)` |
 | GitHub's update-branch, from the head it was at, takes | `updated` |
@@ -19,6 +20,11 @@ For every open PR whose base is `base` and whose head is in this repository:
 | A conflict it does not resolve | `needs its agent: <paths>`, the merge aborted; ` (dispatched)` when the head is an agent's |
 | The branch moved before the update (the agent committed) | `moved during the update; next merge retries` |
 | Anything else that went wrong for that PR | `failed: <why>` |
+
+A head that starts with one of `skip`'s prefixes, `renovate/` and `dependabot/` by default, is
+left alone: nothing is merged into it, labelled or dispatched. Those bots rebase their own
+branches, and Renovate treats a branch with anyone else's commit as edited. `skip: ''` updates
+them like any other.
 
 What the merge resolves:
 
@@ -184,6 +190,7 @@ turn commits there, as its hand-off does after opening a sub-issue's PR into it.
 | `changelog` | `CHANGELOG.md` | The changelog whose hunks are unioned |
 | `pull-request` | | One PR to bring up to date, its base read from it, in place of every PR on `base` |
 | `prefix` | `issue-` | The head prefix of the agents' PRs; empty dispatches nothing |
+| `skip` | `renovate/,dependabot/` | Head prefixes, comma-separated, of PRs left alone; empty skips none |
 | `event-type` | `agent-code` | The dispatch an agent's PR is sent: `agent-code` or `branch-update` |
 | `label` | | The label of an agent's PR in conflict, such as `conflict`; empty labels nothing |
 
