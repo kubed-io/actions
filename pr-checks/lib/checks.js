@@ -23,11 +23,17 @@ function list(github, fn, params) {
   return fn(params).then((r) => r.data);
 }
 
-// a ref with no analysis yet answers 404; a repository without code scanning, 403
+const OFF = 'off';
+// GitHub words it by the product it sells: Advanced Security, Code Security or the feature
+const NOT_ENABLED = /(advanced security|code security|code scanning) (must be|is not) enabled/i;
+
+// OFF: the repository has no code scanning. null: no answer for this ref, which is a 404
+// with no analysis (also what a public repository never set up says) or a token's 403.
 async function openAlerts(github, repo, ref) {
   try {
     return await list(github, github.rest.codeScanning.listAlertsForRepo, { ...repo, ref, state: 'open', per_page: 100 });
   } catch (e) {
+    if (e.status === 403 && NOT_ENABLED.test(e.message)) return OFF;
     if (e.status === 404 || e.status === 403) return null;
     throw e;
   }
@@ -71,9 +77,14 @@ function alertBlock(a, t) {
 function securityFile({ number, head, onPr, onBase, files, threads, scans }) {
   const md = [`# Code scanning on #${number}`, ''];
   const running = scans.filter((s) => s.status !== 'completed');
+  if (onPr === OFF) {
+    md.push('Code scanning is off for this repository: no scan is expected.', '');
+    return md.join('\n');
+  }
   if (running.length) md.push(`Still scanning ${short(head)}: ${running.map((s) => s.name).join(', ')}. This list can change when it ends.`, '');
   if (onPr === null) {
-    md.push('No scan of this PR yet.', '');
+    // only a scan of the base, or one running, shows that a result is still to come
+    md.push(onBase || running.length ? 'No scan of this PR yet.' : 'No code scanning result for this pull request; scanning may be off.', '');
     return md.join('\n');
   }
   const base = new Set((onBase || []).map((a) => a.number));
@@ -144,8 +155,8 @@ async function run({ github, context, core }) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'security.md'), `${securityFile({ number, head, onPr, onBase, files, threads, scans })}\n`);
   fs.writeFileSync(path.join(dir, 'checks.md'), `${checksFile({ head, found })}\n`);
-  const base = new Set((onBase || []).map((a) => a.number));
-  const fresh = (onPr || []).filter((a) => !base.has(a.number)).length;
+  const base = new Set((Array.isArray(onBase) ? onBase : []).map((a) => a.number));
+  const fresh = (Array.isArray(onPr) ? onPr : []).filter((a) => !base.has(a.number)).length;
   core.setOutput('new_alerts', String(fresh));
   core.setOutput('pending', String(scans.some((s) => s.status !== 'completed')));
   core.info(`${fresh} new alerts, ${found.length} checks with annotations`);
