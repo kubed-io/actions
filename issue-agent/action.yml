@@ -210,6 +210,11 @@ outputs:
   session_id:
     description: The Claude session id.
     value: ${{ steps.claude.outputs.session_id }}
+  cost:
+    description: >
+      What this turn spent, in USD, with a compaction before it: the session's total less what it
+      had when the turn resumed or forked it. Empty when there was no turn.
+    value: ${{ steps.read.outputs.cost }}
   conclusion:
     description: success or failure of the Claude run.
     value: ${{ steps.claude.outputs.conclusion }}
@@ -374,6 +379,7 @@ runs:
     env:
       EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
       APPROVES: ${{ steps.setup.outputs.approves }}
+      COST_BEFORE: ${{ steps.setup.outputs.cost_before }}
     with:
       retries: 3
       script: |

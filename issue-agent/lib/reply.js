@@ -31,9 +31,19 @@ function stats(messages) {
   const result = [...messages].reverse().find((m) => m.type === 'result') || {};
   return {
     turns: result.num_turns ?? 0,
-    cost: result.total_cost_usd ?? 0,
     denials: (result.permission_denials || []).length,
   };
+}
+
+// What the turn spent and what its session has by now, in USD. The result says the session's
+// total alone, and a resumed or forked session starts from `before`, so the turn is the rest,
+// a compaction before it included. A total under `before` is of a session that began at zero.
+function costOf(messages, before) {
+  const result = [...messages].reverse().find((m) => m.type === 'result') || {};
+  const session = result.total_cost_usd ?? 0;
+  const start = Number(before) || 0;
+  const usd = (n) => Number(n.toFixed(7));
+  return { turn: usd(session >= start ? session - start : session), session: usd(session) };
 }
 
 // the result message's structured output, as a file: a document outgrows an env var
@@ -69,7 +79,8 @@ function pick(text, structured) {
 async function run({ core }) {
   const file = process.env.EXECUTION_FILE;
   const messages = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
-  const { turns, cost, denials } = stats(messages);
+  const { turns, denials } = stats(messages);
+  const cost = costOf(messages, process.env.COST_BEFORE);
   const structured = structuredOf(messages);
   // the sub-issues it suggests close the reply, as boxes Dr K ticks (proposal.js); an output with
   // `boxes` has them drawn with those, by comment.js
@@ -86,11 +97,11 @@ async function run({ core }) {
   core.setOutput('output', structured?.output === undefined ? '' : JSON.stringify(structured.output));
   core.setOutput('reply', text);
   core.setOutput('turns', String(turns));
-  core.setOutput('cost', String(cost));
+  core.setOutput('cost', String(cost.turn));
   core.setOutput('denials', String(denials));
   // nothing was said, so nothing may be written, published or posted on its behalf
   if (!text.trim()) core.setFailed('the agent wrote no reply');
-  core.info(`reply ${text.length} chars · ${turns} turns · $${cost} · ${denials} denials`);
+  core.info(`reply ${text.length} chars · ${turns} turns · $${cost.turn} · session total $${cost.session} · ${denials} denials`);
 }
 
-module.exports = { extractReply, stats, structuredOf, pick, plain, run };
+module.exports = { extractReply, stats, costOf, structuredOf, pick, plain, run };
