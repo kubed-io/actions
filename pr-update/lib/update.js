@@ -549,6 +549,10 @@ async function mark({ github, core, owner, repo, label, prefix, pr, result, wait
   }
 }
 
+// Renovate and Dependabot rebase their own branches: a commit by anyone else makes Renovate take
+// one for edited, and each new head of a bot's PR costs an agent's review of the bump
+const SKIP = 'renovate/,dependabot/';
+
 // a family's branch (`issue-<P>`), the base of its sub-issues' PRs
 const FAMILY = /^issue-\d+$/;
 // a row whose PR's head this run moved
@@ -558,13 +562,15 @@ const moved = (row) => row.result === 'updated' || row.result.startsWith('merged
 // family's branch this moved (its PR to main updated) is then a base too: its sub-issues' PRs
 // follow, their rows naming it as `base`. `visited` keeps any base to once a run.
 // `only` limits the base's PRs to one (a turn's own, as it ends); a followed family branch
-// takes all of its own. `self` is this run, never a live turn of its own.
-async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null, wait }) {
+// takes all of its own. A head under a `skip` prefix is left entirely alone. `self` is this run, never a live turn of its own.
+async function update({ github, core, exec, owner, repo, base, root, changelog = 'CHANGELOG.md', prefix = 'issue-', event = OLD_EVENT, label = '', env = process.env, visited = new Set(), only = '', self = '', live = null, wait, skip = SKIP }) {
   visited.add(base);
   const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', base, per_page: 100 });
   changelog = changelog.replace(/^\.\//, '');
   const mine = prs.filter((pr) => pr.head?.repo?.full_name === `${owner}/${repo}` && (!only || String(pr.number) === String(only)));
-  if (mine.length && live === null) live = await liveTurns({ github, core, owner, repo, self });
+  const skipped = skip.split(/[\s,]+/).filter(Boolean);
+  const skipFor = (pr) => skipped.find((p) => pr.head.ref.startsWith(p));
+  if (mine.some((pr) => !skipFor(pr)) && live === null) live = await liveTurns({ github, core, owner, repo, self });
   // where the job's checkout is: its branch, else its commit
   const start = (await git(exec, root, ['symbolic-ref', '-q', '--short', 'HEAD'], { env, ok: true })).out.trim()
     || (await git(exec, root, ['rev-parse', 'HEAD'], { env, ok: true })).out.trim();
@@ -572,6 +578,13 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
   const heads = new Map();
   const rows = [];
   for (const pr of mine) {
+    const own = skipFor(pr);
+    if (own) {
+      const row = { number: pr.number, branch: pr.head.ref, result: `skipped: a ${own} branch keeps itself up to date` };
+      core.info(`#${row.number} ${row.branch}: ${row.result}`);
+      rows.push(row);
+      continue;
+    }
     let row;
     try {
       row = await updatePr({ github, core, exec, owner, repo, base, root, changelog, prefix, event, env, heads, state, pr, live: live || [] });
@@ -585,7 +598,7 @@ async function update({ github, core, exec, owner, repo, base, root, changelog =
   }
   for (const row of rows.slice()) {
     if (!moved(row) || !FAMILY.test(row.branch) || visited.has(row.branch)) continue;
-    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, label, env, visited, self, live, wait });
+    const followed = await update({ github, core, exec, owner, repo, base: row.branch, root, changelog, prefix, event, label, env, visited, self, live, wait, skip });
     rows.push(...followed.map((r) => ({ ...r, base: r.base || row.branch })));
   }
   // the checkout back where the job had it
@@ -622,7 +635,7 @@ async function run({ github, context, core, exec }) {
   const top = await git(exec, env.GITHUB_WORKSPACE || process.cwd(), ['rev-parse', '--show-toplevel'], { ok: true });
   if (top.code) throw new Error('no checkout: run actions/checkout first');
   const gitEnv = { ...env, ...authEnv(core, env.TOKEN, env.GITHUB_SERVER_URL) };
-  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, label: env.LABEL || '', env: gitEnv, only, self: env.GITHUB_RUN_ID || '' });
+  const rows = await update({ github, core, exec, owner, repo, base, root: top.out.trim(), changelog: env.CHANGELOG || 'CHANGELOG.md', prefix: env.PREFIX ?? 'issue-', event, label: env.LABEL || '', env: gitEnv, only, self: env.GITHUB_RUN_ID || '', skip: env.SKIP ?? SKIP });
   core.setOutput('results', JSON.stringify(rows));
   await core.summary.addRaw(summaryOf(base, rows)).write();
 }
