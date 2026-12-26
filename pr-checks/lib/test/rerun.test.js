@@ -3,9 +3,15 @@ const assert = require('node:assert/strict');
 const rerun = require('../rerun');
 const fake = require('../../../issue-agent/lib/test/fake');
 
-function setup(run) {
+// the jobs of a run in all its attempts: GitHub carries a job that did not run again into the next
+// attempt, with a new id and its first start
+const job = (name, run_attempt, conclusion, started_at) => ({ name, run_attempt, status: 'completed', conclusion, started_at });
+const failedTwice = [job('test', 1, 'failure', '11:23:30'), job('test', 2, 'failure', '11:40:10')];
+
+function setup(run, jobs = failedTwice) {
   const github = fake.github({
     'actions.getWorkflowRun': run instanceof Error ? run : { id: 41, run_attempt: 1, status: 'completed', conclusion: 'failure', ...run },
+    'actions.listJobsForWorkflowRun': jobs,
     'actions.reRunWorkflowFailedJobs': {},
   });
   const core = fake.core();
@@ -31,6 +37,27 @@ test('a run already re-run as often as allowed is left for a human', async () =>
   assert.match(t.core.notices.join('\n'), /already ran 2 times/);
 });
 
+// kubed-io/hotline run 51940664792: a label had one job run again, between the failure and the ask
+test('an attempt in which the failed job did not run is not counted', async () => {
+  const t = setup({ run_attempt: 2 }, [
+    job('PR Tasks', 1, 'success', '11:23:31'), job('test', 1, 'failure', '11:23:30'), job('results', 1, 'failure', '11:31:00'),
+    job('PR Tasks', 2, 'success', '11:31:43'), job('test', 2, 'failure', '11:23:30'), job('results', 2, 'failure', '11:31:00'),
+  ]);
+  await t.go();
+  assert.equal(t.reran(), true);
+  const asked = t.github.calls.find((c) => c.name === 'actions.listJobsForWorkflowRun').params;
+  assert.deepEqual([asked.run_id, asked.filter], [41, 'all']);
+});
+
+test('of several failed jobs, the one that ran most often counts', async () => {
+  const t = setup({ run_attempt: 2 }, [
+    job('test', 1, 'failure', '11:23:30'), job('lint', 1, 'success', '11:23:30'),
+    job('test', 2, 'failure', '11:40:10'), job('lint', 2, 'failure', '11:40:10'),
+  ]);
+  await t.go();
+  assert.equal(t.reran(), false);
+});
+
 test('max_attempts raises the limit', async () => {
   const t = setup({ run_attempt: 2 });
   await t.go({ MAX_ATTEMPTS: '3' });
@@ -54,10 +81,11 @@ test('no run id: nothing to do', async () => {
 });
 
 // the runs GitHub lists for a head, filtered as its `status` asks
-function branch(runs) {
+function branch(runs, jobs = failedTwice) {
   const github = fake.github({
     'repos.getBranch': (p) => ({ commit: { sha: `head-of-${p.branch}` } }),
     'actions.listWorkflowRunsForRepo': runs,
+    'actions.listJobsForWorkflowRun': jobs,
     'actions.reRunWorkflowFailedJobs': {},
   });
   const core = fake.core();

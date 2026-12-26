@@ -68,8 +68,9 @@ Output: `failed`, how many check runs failed on the head.
 and `note`, which says why an entry has no annotations or no log, as for a check run that is no
 job. At most 10 failed runs, 5 annotations each and the last 30 lines of a log are kept.
 
-`pr-checks/rerun` re-runs a checks run's failed jobs, at most `max_attempts` runs in all
-(default 2), for a failure judged not the change's own: a flaky test, an outage. Give it the
+`pr-checks/rerun` re-runs a checks run's failed jobs, each at most `max_attempts` times in all
+(default 2), for a failure judged not the change's own: a flaky test, an outage. An attempt in
+which only other jobs ran, such as one a label started, doesn't count. Give it the
 run as `run_id`, or a branch as `ref` to re-run every failed run on its head. A run past the
 limit, or one that didn't fail, is left alone, and the output `rerun` says whether any ran.
 
