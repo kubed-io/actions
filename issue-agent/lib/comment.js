@@ -3,7 +3,8 @@
 // moved the placeholder, so the reply and the note find it by its run (live.js).
 //
 // Inside comment/start and comment/end the comment is theirs: the answer goes to comment/end
-// as a part (`part`), with the notes and the thread replies beside it, and the run ends by saying where the comment is now (`where`).
+// as a part (`part`), with the notes and the thread replies beside it, and the run ends by saying
+// where the comment is now (`where`).
 
 const fs = require('fs');
 const path = require('path');

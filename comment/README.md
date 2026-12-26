@@ -84,9 +84,12 @@ The [open questions](../issue-agent/#open-questions) a turn has, then the
 [boxes](../issue-agent/#boxes) it offers, come last in the answer, after `append` and any
 listed line comments, whether it goes as the comment or as a review's body.
 
+After the answer it keeps each turn's notes in the description and replies to the review threads the
+turn answered. One that GitHub refuses is a warning, and the job goes on.
+
 | Input | Default | Description |
 |---|---|---|
-| `github_token` | required | comment/start's |
+| `github_token` | required | With comment/start's permissions. Mint it after the last turn: an App token lasts an hour |
 | `number` | the event's | comment/start's |
 | `comment_id` | comment/start's | The last issue-agent's, for a comment with no run marker |
 | `append` | `""` | Markdown after the parts: a commit's `summary`, say |

@@ -252,10 +252,10 @@ them, so what reads a tick can tell the same option in two comments.
 
 Given [comment/start](../comment/)'s `comment_id`, the thread comment is the pair's: the agent
 posts no placeholder, reply or failure note. Its reply goes to comment/end as a part, with its
-seen marker, its notes and its replies to review threads. comment/end writes them all on the token
-it is given, so mint that one after the turn: an App token lasts an hour, and a turn may outlive
-the one it began with. So comment/end posts the answer once: a comment, or with line comments in its
-`review` input one review with them under it. Its `comment_id` output is where the
+seen marker, its notes and its replies to review threads. comment/end posts the answer once: a
+comment, or with line comments in its `review` input one review with them under it. It writes the
+notes and the thread replies after it, all on its own token, so a turn may outlive the hour of the
+token it began with. Its `comment_id` output is where the
 comment is when it ends, since n8n may have moved it. Two runs in one job answer in one
 comment, and a second turn of the same session starts after the first's answer.
 
