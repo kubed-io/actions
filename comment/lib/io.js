@@ -15,6 +15,8 @@ function client(token, env = process.env) {
   }
   const at = ({ owner, repo }) => `/repos/${owner}/${repo}/issues`;
   const issues = {
+    get: (p) => call('GET', `${at(p)}/${p.issue_number}`),
+    update: (p) => call('PATCH', `${at(p)}/${p.issue_number}`, { body: p.body }),
     createComment: (p) => call('POST', `${at(p)}/${p.issue_number}/comments`, { body: p.body }),
     updateComment: (p) => call('PATCH', `${at(p)}/comments/${p.comment_id}`, { body: p.body }),
     deleteComment: (p) => call('DELETE', `${at(p)}/comments/${p.comment_id}`),
@@ -43,7 +45,13 @@ function client(token, env = process.env) {
   const actions = {
     getWorkflowRun: ({ owner, repo, run_id }) => call('GET', `/repos/${owner}/${repo}/actions/runs/${run_id}`),
   };
-  return { rest: { actions, issues, pulls, repos }, paginate };
+  // GraphQL answers 200 with its errors in the body
+  async function graphql(query, variables) {
+    const { data } = await call('POST', '/graphql', { query, variables });
+    if (data.errors?.length) throw new Error(data.errors.map((e) => e.message).join('; '));
+    return data.data;
+  }
+  return { rest: { actions, issues, pulls, repos }, paginate, graphql };
 }
 
 // GITHUB_OUTPUT and GITHUB_STATE take `name<<delimiter` blocks, so a value may hold anything

@@ -81,15 +81,21 @@ function withNotes(body, notes, now) {
 
 async function run({ github, context, core }) {
   const env = process.env;
-  const { owner, repo } = context.repo;
   const issue_number = Number(env.NUMBER) || 0;
   if (!issue_number || !env.STRUCTURED_FILE || !fs.existsSync(env.STRUCTURED_FILE)) return;
   const { notes } = JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) || {};
-  const { data: thread } = await github.rest.issues.get({ owner, repo, issue_number });
-  const body = withNotes(thread.body, notes, new Date());
-  if (body === (thread.body || '')) return;
-  await github.rest.issues.update({ owner, repo, issue_number, body });
-  core.setOutput('kept', 'true');
+  if (await keep({ github, context, number: issue_number, notes })) core.setOutput('kept', 'true');
 }
 
-module.exports = { NOTES, LIMIT, escape, readBlock, removeBlock, stripBlocks, writeBlock, unwrap, withNotes, run };
+// true when the description changed
+async function keep({ github, context, number, notes }) {
+  const { owner, repo } = context.repo;
+  const issue_number = number;
+  const { data: thread } = await github.rest.issues.get({ owner, repo, issue_number });
+  const body = withNotes(thread.body, notes, new Date());
+  if (body === (thread.body || '')) return false;
+  await github.rest.issues.update({ owner, repo, issue_number, body });
+  return true;
+}
+
+module.exports = { NOTES, LIMIT, escape, readBlock, removeBlock, stripBlocks, writeBlock, unwrap, withNotes, keep, run };

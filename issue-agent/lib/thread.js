@@ -395,8 +395,12 @@ async function run({ github, context, core, exec }) {
     pr.stands = await standing(null);
   }
   // the thread's own notes, for the agent to carry on from: believed as on a linked issue
+  // an earlier turn of this job has left its own for comment/end, which has not written them yet
+  const left = pair ? commentParts.besideOf(pair).notes : '';
   const own = readBlock(issue.body);
-  if (own) {
+  if (left) {
+    fs.writeFileSync(path.join(dir, 'notes.md'), `${left.trim()}\n`);
+  } else if (own) {
     const { editor } = await lastEdit(github, { owner, repo, number });
     if (wroteLast(editor, trust.ids)) fs.writeFileSync(path.join(dir, 'notes.md'), `${unwrap(own).trim()}\n`);
   }

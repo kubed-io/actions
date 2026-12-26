@@ -17,6 +17,7 @@ const { TAG, seenMarker, isAgent } = require('../../issue-agent/lib/state');
 const { findPlaceholder } = require('../../issue-agent/lib/live');
 const parts = require('./parts');
 const lines = require('./lines');
+const beside = require('./beside');
 
 // the answer: the parts as one reply, a seen marker for each session that answered
 function answerBody({ texts, runUrl, seen }) {
@@ -120,6 +121,7 @@ async function post({ github, context, core, env = process.env }) {
   if (!info) return;
   const body = failureBody({ prompt: env.INPUT_PROMPT, texts: parts.partsOf(dir), asks: asksOf(dir), runUrl: info.run_url, seen: parts.seenOf(dir) });
   const data = await write({ github, context, number: info.number, known: info.comment_id, body });
+  await beside.write({ github, context, core, dir, number: info.number });
   core.warning(`comment/end did not run: comment ${data.id} says so`);
 }
 
@@ -133,9 +135,18 @@ async function remove({ github, context, number, known }) {
   }
 }
 
+// the answer first; what goes beside it is written whatever became of the answer
 async function end({ github, context, core, env = process.env }) {
   const number = Number(env.INPUT_NUMBER);
   const dir = parts.dirOf(env, number);
+  try {
+    await answerWith({ github, context, core, env, number, dir });
+  } finally {
+    await beside.write({ github, context, core, dir, number });
+  }
+}
+
+async function answerWith({ github, context, core, env, number, dir }) {
   const info = parts.commentOf(dir);
   if (!info) throw new Error(`no comment/start for #${number} in this job`);
   if (parts.isFinal(dir)) throw new Error(`the comment on #${number} is already written`);

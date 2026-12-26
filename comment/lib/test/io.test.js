@@ -97,3 +97,23 @@ test('the client reads and edits a comment and a review by id', async (t) => {
   await rest.pulls.updateReview({ ...at, pull_number: 3, review_id: 9, body: 'x' });
   assert.deepEqual(seen, ['GET https://api/repos/o/r/issues/comments/5', 'GET https://api/repos/o/r/pulls/3/reviews/9', 'PUT https://api/repos/o/r/pulls/3/reviews/9']);
 });
+
+test('the client reads and edits a description, and a GraphQL error is an error though it answers 200', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push([`${init.method} ${url}`, init.body && JSON.parse(init.body)]);
+    const bad = url.endsWith('/graphql') && JSON.parse(init.body).variables.thread === 'bad';
+    return { ok: true, status: 200, json: async () => (url.endsWith('/graphql') ? { data: { ok: 1 }, errors: bad ? [{ message: 'no such thread' }] : undefined } : { body: 'b' }) };
+  });
+  const github = io.client('tok', { GITHUB_API_URL: 'https://api' });
+  const at = { owner: 'o', repo: 'r', issue_number: 3 };
+  assert.equal((await github.rest.issues.get(at)).data.body, 'b');
+  await github.rest.issues.update({ ...at, body: 'new' });
+  assert.deepEqual(await github.graphql('mutation', { thread: 'T1' }), { ok: 1 });
+  await assert.rejects(github.graphql('mutation', { thread: 'bad' }), /no such thread/);
+  assert.deepEqual(seen.slice(0, 3), [
+    ['GET https://api/repos/o/r/issues/3', undefined],
+    ['PATCH https://api/repos/o/r/issues/3', { body: 'new' }],
+    ['POST https://api/graphql', { query: 'mutation', variables: { thread: 'T1' } }],
+  ]);
+});

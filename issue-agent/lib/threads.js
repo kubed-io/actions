@@ -13,11 +13,19 @@ function structured(env) {
   return env.STRUCTURED_FILE ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {};
 }
 
-async function run({ github, context, core }) {
-  const env = process.env;
+// what the turn answered, in the field its schema put it
+function answersOf(env) {
   const out = structured(env);
   const answers = env.THREADS_FROM === 'output' ? out.output?.threads : out.threads;
-  for (const t of Array.isArray(answers) ? answers : []) {
+  return Array.isArray(answers) ? answers : [];
+}
+
+async function run({ github, core }) {
+  await answer({ github, core, answers: answersOf(process.env) });
+}
+
+async function answer({ github, core, answers }) {
+  for (const t of answers) {
     // tagged, so the review GitHub wraps a reply in reads as the agent's own next run
     await github.graphql(gql('reply-thread'), { thread: t.id, body: `${t.reply}\n\n${TAG}` });
     if (t.resolve) await github.graphql(gql('resolve-thread'), { thread: t.id });
@@ -25,4 +33,4 @@ async function run({ github, context, core }) {
   }
 }
 
-module.exports = { run };
+module.exports = { answersOf, answer, run };
