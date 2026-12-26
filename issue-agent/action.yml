@@ -385,8 +385,11 @@ runs:
       script: |
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/reply.js`).run({ core });
 
+  # the notes and the thread replies are beside the answer: a call that GitHub refuses, such as one
+  # on a token past its hour, is an error in the log and never costs the turn its answer or its commit
   - name: Keep the Notes
     if: steps.gather.outputs.number != '' && steps.read.outputs.structured_file != ''
+    continue-on-error: true
     uses: actions/github-script@v9
     env:
       NUMBER: ${{ steps.gather.outputs.number }}
@@ -399,6 +402,7 @@ runs:
 
   - name: Answer Review Threads
     if: steps.gather.outputs.is_pr == 'true' && inputs.threads == 'true' && steps.read.outputs.structured_file != ''
+    continue-on-error: true
     uses: actions/github-script@v9
     env:
       NUMBER: ${{ steps.gather.outputs.number }}
