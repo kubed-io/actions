@@ -164,7 +164,7 @@ test('run: the agent file, the system prompt, the envelope on a PR, and a resume
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'issue-agent-mcp.json'), 'utf8')).mcpServers.kb.url, 'https://kb');
 });
 
-test('run: where the thread answers are read from follows the task\'s schema, on a PR with threads on', async () => {
+test('run: where the thread answers are read from follows the task\'s schema, on a PR or its issue, with threads on', async () => {
   const from = async ({ pr, schema, threads = '' }) => {
     const { ws, github } = scene({ pr });
     if (schema) fs.writeFileSync(path.join(ws, '.issue/roles/claude/agents/plan.schema.json'), JSON.stringify(schema));
@@ -176,7 +176,10 @@ test('run: where the thread answers are read from follows the task\'s schema, on
   assert.deepEqual(await from({ pr: true }), { from: '', keys: ['reply', 'notes', 'threads', 'output'] });
   assert.deepEqual(await from({ pr: true, schema: FIX }), { from: 'output', keys: ['reply', 'notes', 'output'] });
   assert.deepEqual(await from({ pr: true, schema: FIX, threads: 'false' }), { from: '', keys: ['reply', 'notes', 'output'] });
-  assert.deepEqual(await from({ pr: false, schema: FIX }), { from: '', keys: ['reply', 'notes', 'output'] });
+  // the turn that answers a review may run on the issue: its task gives the threads, the action asks for none
+  assert.deepEqual(await from({ pr: false, schema: FIX }), { from: 'output', keys: ['reply', 'notes', 'output'] });
+  assert.deepEqual(await from({ pr: false, schema: FIX, threads: 'false' }), { from: '', keys: ['reply', 'notes', 'output'] });
+  assert.deepEqual(await from({ pr: false }), { from: '', keys: ['reply', 'notes', 'output'] });
 });
 
 test('the scratchpad is there for the agent, and the contract says it is kept', async () => {
