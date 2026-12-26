@@ -268,7 +268,8 @@ async function run({ github, context, core }) {
   const schemaText = fileOr(env.SCHEMA);
   const outputSchema = schemaText ? JSON.parse(schemaText) : null;
   const on = (v, dflt) => (v === '' || v == null ? dflt : v === 'true');
-  const threads = isPr && on(env.THREADS, true);
+  const mayAnswer = on(env.THREADS, true);
+  const threads = isPr && mayAnswer;
   const schema = JSON.stringify(envelope({ outputSchema, threads }));
 
   let mcpFile = '';
@@ -336,8 +337,9 @@ async function run({ github, context, core }) {
   core.setOutput('cost_before', costBefore);
   core.setOutput('live', String(!!channel));
   core.setOutput('lane', channel ? lane : '');
-  // where the step that answers the review threads finds them
-  core.setOutput('threads_from', threads && ownsThreads(outputSchema) ? 'output' : '');
+  // Where the step that answers the review threads finds them. A task with `threads` of its own
+  // answers a pull request's from its issue too: a thread's id is enough to reply on it
+  core.setOutput('threads_from', mayAnswer && ownsThreads(outputSchema) ? 'output' : '');
   core.info(args);
 }
 

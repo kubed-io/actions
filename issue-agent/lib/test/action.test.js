@@ -22,6 +22,9 @@ test('with comment/start they go on with the answer, the threads only as the cal
   const on = step('Hand the Answer On');
   assert.match(on, /^    if: inputs\.comment_id != '' && /m);
   assert.match(on, /^      THREADS: .*inputs\.threads == 'true'/m);
+  for (const name of ['Answer Review Threads', 'Hand the Answer On']) {
+    assert.ok(step(name).includes("(steps.gather.outputs.is_pr == 'true' || steps.setup.outputs.threads_from == 'output')"), `${name}: a turn on the issue answers them too`);
+  }
   assert.match(on, /^      THREADS_FROM: \$\{\{ steps\.setup\.outputs\.threads_from \}\}$/m);
 });
 

@@ -103,6 +103,14 @@ test('without comment/end, start\'s post writes them with the failure note', asy
   assert.ok(kept.body.includes('Next: task 2.'));
 });
 
+test('a turn on an issue answers the threads of its pull request, from its task\'s own output', async () => {
+  const dir = opened();
+  await handOn({ dir, github: pull().github, structured: { reply: 'Fixed.', notes: '', output: { threads: OUTPUT.threads } }, over: { IS_PR: 'false', THREADS_FROM: 'output' } });
+  const { github, kept } = pull();
+  await comment.end({ github, context, core: fake.core(), env: endEnv(dir) });
+  assert.deepEqual([kept.replies, kept.resolved], [['T1', 'T2'], ['T1']]);
+});
+
 test('threads are left only when the caller lets the turn answer them', async () => {
   const dir = opened();
   await handOn({ dir, github: pull().github, over: { THREADS: 'false' } });
