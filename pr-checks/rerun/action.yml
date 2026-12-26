@@ -1,6 +1,6 @@
 name: PR Checks Re-run
 description: >
-  Re-runs a checks run's failed jobs, at most max_attempts runs in all: for a failure someone
+  Re-runs a checks run's failed jobs, each at most max_attempts times in all: for a failure someone
   judged not the change's own (a flaky test, an outage). The run is `run_id`, or else every
   failed run on the head of `ref`. A run that failed again past the limit, or that did not
   fail, is left alone.
@@ -19,7 +19,7 @@ inputs:
     required: false
     default: ""
   max_attempts:
-    description: The most runs in all, the first included.
+    description: The most times a failed job may run, the first included.
     required: false
     default: "2"
 
