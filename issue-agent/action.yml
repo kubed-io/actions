@@ -402,7 +402,7 @@ runs:
         await require(`${process.env.GITHUB_ACTION_PATH}/lib/notes.js`).run({ github, context, core });
 
   - name: Answer Review Threads
-    if: inputs.comment_id == '' && steps.gather.outputs.is_pr == 'true' && inputs.threads == 'true' && steps.read.outputs.structured_file != ''
+    if: inputs.comment_id == '' && inputs.threads == 'true' && (steps.gather.outputs.is_pr == 'true' || steps.setup.outputs.threads_from == 'output') && steps.read.outputs.structured_file != ''
     continue-on-error: true
     uses: actions/github-script@v9
     env:
@@ -460,7 +460,7 @@ runs:
     uses: actions/github-script@v9
     env:
       MODE: part
-      THREADS: ${{ steps.gather.outputs.is_pr == 'true' && inputs.threads == 'true' }}
+      THREADS: ${{ inputs.threads == 'true' && (steps.gather.outputs.is_pr == 'true' || steps.setup.outputs.threads_from == 'output') }}
       THREADS_FROM: ${{ steps.setup.outputs.threads_from }}
       LIVE: ${{ steps.setup.outputs.live }}
       APPROVES: ${{ steps.setup.outputs.approves }}

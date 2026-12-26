@@ -58,7 +58,7 @@ The action wraps the `schema` it is given in its own:
 |-------|-|-|
 | `reply` | always | The answer, posted as written. |
 | `notes` | always | Kept in the description, whole, every turn. |
-| `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. A `schema` with a `threads` of its own, in the same shape, gets no second one: its `output.threads` are the answers posted. |
+| `threads` | on a PR (`threads: true`) | Answers to unresolved review threads: `id`, `reply`, `resolve`. A `schema` with a `threads` of its own, in the same shape, gets no second one: its `output.threads` are the answers posted, from a turn on the issue as well. |
 | `ready` | `ready: true`, on a draft PR | True marks it ready for review. |
 | `output` | `schema` given | The fields `schema` asks for. Its `open_questions` are listed and its `boxes` drawn, see [Open questions](#open-questions) and [Boxes](#boxes). |
 
