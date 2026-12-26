@@ -3,7 +3,8 @@
 // moved the placeholder, so the reply and the note find it by its run (live.js).
 //
 // Inside comment/start and comment/end the comment is theirs: the answer goes to comment/end
-// as a part (`part`), and the run ends by saying where the comment is now (`where`).
+// as a part (`part`), with the notes and the thread replies beside it, and the run ends by saying
+// where the comment is now (`where`).
 
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +13,7 @@ const { fillHeader, wikisOf, linkTo } = require('./header');
 const { settle } = require('./live');
 const { sectionOf, questionsOf } = require('./boxes');
 const parts = require('../../comment/lib/parts');
+const threads = require('./threads');
 
 const SPINNER = '<img src="https://github.com/user-attachments/assets/5ac382c7-e004-429b-8e35-7feb3e8f9c6f" width="14px" height="14px" style="vertical-align: middle; margin-left: 4px;" />';
 
@@ -55,10 +57,18 @@ function failure({ prompt, runUrl, text }) {
   return `${TAG}\n${quote(prompt)}${said}⚠️ I didn't finish this one. [See the run](${runUrl}) for what went wrong.`;
 }
 
+function structuredOf(env) {
+  return (env.STRUCTURED_FILE && fs.existsSync(env.STRUCTURED_FILE) ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {}) || {};
+}
+
 // the schema's part of what the turn returned
 function outputOf(env) {
-  const structured = env.STRUCTURED_FILE && fs.existsSync(env.STRUCTURED_FILE) ? JSON.parse(fs.readFileSync(env.STRUCTURED_FILE, 'utf8')) : {};
-  return structured?.output;
+  return structuredOf(env).output;
+}
+
+function notesOf(env) {
+  const { notes } = structuredOf(env);
+  return typeof notes === 'string' ? notes : '';
 }
 
 // the workflow's template, filled from this run and the schema's output
@@ -118,6 +128,9 @@ async function run({ github, context, core }) {
     core.setOutput('comment_id', String(id));
     return;
   }
+  if (env.MODE === 'part') {
+    parts.addBeside(parts.dirOf(env, env.NUMBER), { notes: notesOf(env), threads: env.THREADS === 'true' ? threads.answersOf(env) : [] });
+  }
   if (!(env.REPLY || '').trim()) {
     core.setFailed('the agent wrote no reply');
     return;
@@ -127,7 +140,15 @@ async function run({ github, context, core }) {
   const questions = questionsOf(output);
   const boxes = sectionOf(output, env.APPROVES === 'true');
   if (env.MODE === 'part') {
-    if (live) ({ seen } = await settle({ github, context, env, seen }));
+    // a dead token leaves the marker where the turn began: a message sent into the turn is shown to
+    // the next one again, and the answer goes out
+    if (live) {
+      try {
+        ({ seen } = await settle({ github, context, env, seen }));
+      } catch (e) {
+        core.warning(`the messages sent into this turn were not looked up (${e.message}); the next turn is shown them again`);
+      }
+    }
     const dir = parts.dirOf(env, env.NUMBER);
     parts.addPart(dir, 'issue-agent', answer({ prompt: env.PROMPT, header: headerOf(env), text: env.REPLY }));
     if (questions !== null) parts.addQuestions(dir, questions);

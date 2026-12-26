@@ -6,6 +6,7 @@
 //   questions.md      the open questions of the last turn that could have some, above the boxes
 //   boxes.md          the boxes of the last turn that could offer some: they close the answer
 //   seen.json         the seen marker of each session that answered, in answer order
+//   beside.json       a turn's notes and its replies to review threads (beside.js)
 //   lines.json        a step's line comments on the PR's diff: the answer goes as a review
 //   final.json        comment/end's: the comment is written, so start's post does nothing
 //
@@ -102,6 +103,27 @@ function seenOf(dir) {
   return Array.isArray(all) ? all : [];
 }
 
+// The notes come whole, so a later turn's replace an earlier one's; the thread replies add up.
+function addBeside(dir, { notes = '', threads = [] }) {
+  const was = besideOf(dir);
+  const all = { notes: String(notes || '').trim() ? notes : was.notes, threads: [...was.threads, ...(Array.isArray(threads) ? threads : [])] };
+  if (!all.notes && !all.threads.length) return;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'beside.json'), JSON.stringify(all));
+}
+
+function besideOf(dir) {
+  const left = readJson(path.join(dir, 'beside.json'), null);
+  return { notes: left?.notes || '', threads: left?.threads || [] };
+}
+
+// taken once: a reply posted twice stays on the thread twice
+function takeBeside(dir) {
+  const left = besideOf(dir);
+  fs.rmSync(path.join(dir, 'beside.json'), { force: true });
+  return left;
+}
+
 // line comments on one commit, split by the step that read the diff: on it, and off it
 function addLines(dir, { commit_id, inline = [], outside = [] }) {
   const was = linesOf(dir);
@@ -129,4 +151,4 @@ function isFinal(dir) {
   return fs.existsSync(path.join(dir, 'final.json'));
 }
 
-module.exports = { dirOf, open, commentOf, addPart, partsOf, addBoxes, boxesOf, addQuestions, questionsOf, addSeen, seenOf, addLines, linesOf, finalize, isFinal };
+module.exports = { dirOf, open, commentOf, addPart, partsOf, addBoxes, boxesOf, addQuestions, questionsOf, addSeen, seenOf, addBeside, besideOf, takeBeside, addLines, linesOf, finalize, isFinal };
