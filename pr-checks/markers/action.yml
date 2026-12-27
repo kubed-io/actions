@@ -1,0 +1,15 @@
+name: PR Checks Conflict Markers
+description: >
+  Fails when a file of the checkout, or of a submodule at the commit the checkout pins, holds the
+  conflict markers of a merge nobody settled. Each is an error annotation that names the file and
+  the line. A submodule that is not checked out yet is fetched first, one commit deep.
+
+runs:
+  using: composite
+  steps:
+
+  - name: Conflict Markers
+    uses: actions/github-script@v9
+    with:
+      script: |
+        await require(`${process.env.GITHUB_ACTION_PATH}/../lib/markers.js`).run({ core, exec });

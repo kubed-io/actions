@@ -81,3 +81,20 @@ limit, or one that didn't fail, is left alone, and the output `rerun` says wheth
       ref: ${{ needs.route.outputs.head }}
 ```
 
+## Conflict markers
+
+`pr-checks/markers` fails when a file of the checkout, or of a submodule at the commit the checkout
+pins, holds the conflict markers of a merge nobody settled. Each is an error annotation with its file
+and line, so the agent that is sent the red check knows where to look. [pr-update](../pr-update/)
+leaves such markers in the wiki where both sides changed one passage, and to git that branch is
+merged.
+
+A submodule that is not checked out is fetched, one commit deep. One that cannot be fetched fails
+the step too.
+
+```yaml
+- uses: actions/checkout@v7
+- uses: kubed-io/actions/pr-checks/markers@main
+```
+
+It takes no inputs and needs only `contents: read`.
