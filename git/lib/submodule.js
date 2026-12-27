@@ -17,7 +17,9 @@
 // it), so it has the family's earlier specs (quick-mcp #31: issue-28's started at master,
 // without issue-16's pin). A wiki branch that exists is never moved. A push refused because
 // the head moved again meanwhile is fetched, merged and pushed again, up to TRIES in all
-// (spec 2026-11-12 R-L10); any other failure, or the last refusal, is the caller's to keep:
+// (spec 2026-11-12 R-L10). A merge the turn left uncommitted in the submodule is committed with
+// its second parent, also when it changes no text (hotline#150, 2026-12-27: lost twice, and the
+// branch never held its family's wiki); any other failure, or the last refusal, is the caller's to keep:
 // the commit is undone, the changes left uncommitted on the pin for keep_to.
 
 const fs = require('fs');
@@ -87,24 +89,35 @@ async function stopped({ exec, cwd, sub, env, op, stderr, why }) {
 
 // HEAD caught up with the remote head just fetched: nothing when HEAD already holds it (the
 // push is a fast-forward), else a merge of it
-async function catchUp({ exec, core, cwd, sub, branch, env }) {
+async function catchUp({ exec, core, cwd, sub, env, why, what }) {
   if (await holds(exec, cwd, env)) return;
   const merged = await exec.getExecOutput('git', ['-C', cwd, 'merge', '--no-edit', 'FETCH_HEAD'], { silent: true, ignoreReturnCode: true, env });
-  if (merged.exitCode) throw await stopped({ exec, cwd, sub, env, op: 'merge', stderr: merged.stderr, why: branch });
-  core.info(`${sub}: merged ${branch}'s remote head`);
+  if (merged.exitCode) throw await stopped({ exec, cwd, sub, env, op: 'merge', stderr: merged.stderr, why });
+  core.info(`${sub}: merged ${what}`);
 }
 
-// a new submodule branch: this commit (`ours`, on the pin) moved onto `from`; nothing to do
-// when the pin already holds `from`. Left on the pin when there is no `from` or it cannot be
+// the merge a turn left for the job to commit, '' for none. A conflict still in it is an error:
+// `add -A` would commit its markers
+async function mergeHead({ exec, cwd, sub }) {
+  const head = (await git(exec, cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { ignoreReturnCode: true })).trim();
+  if (!head) return '';
+  const unmerged = (await git(exec, cwd, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean);
+  if (!unmerged.length) return head;
+  throw Object.assign(new Error(`${sub}: ${unmerged.join(', ')}: unresolved merge conflict, so nothing was pushed`), { conflicts: unmerged.map((f) => `${sub}/${f}`) });
+}
+
+// a new submodule branch: this commit (`ours`, on the pin) moved onto `from`, or joined with it
+// when it is a merge, which cannot be picked; nothing to do when the pin already holds `from`. Left on the pin when there is no `from` or it cannot be
 // fetched
-async function startAt({ exec, core, cwd, sub, branch, env, from, ours }) {
+async function startAt({ exec, core, cwd, sub, branch, env, from, ours, merging }) {
   if (!from) return;
   const fetched = await exec.getExecOutput('git', ['-C', cwd, 'fetch', '--no-tags', 'origin', from], { silent: true, ignoreReturnCode: true, env });
   if (fetched.exitCode) {
     core.warning(`${sub}: ${branch} starts from the checkout's pin: ${from} could not be fetched (${(fetched.stderr || '').trim() || `exit ${fetched.exitCode}`})`);
     return;
   }
-  if (!(await holds(exec, cwd, env))) {
+  if (merging) await catchUp({ exec, core, cwd, sub, env, why: `${branch} cannot start from ${from}: it`, what: from });
+  else if (!(await holds(exec, cwd, env))) {
     await git(exec, cwd, ['checkout', '-q', '-B', branch, 'FETCH_HEAD'], { env });
     const picked = await exec.getExecOutput('git', ['-C', cwd, 'cherry-pick', '--keep-redundant-commits', ours], { silent: true, ignoreReturnCode: true, env });
     if (picked.exitCode) throw await stopped({ exec, cwd, sub, env, op: 'cherry-pick', stderr: picked.stderr, why: `${branch} cannot start from ${from}: it` });
@@ -132,12 +145,18 @@ async function push({ github, core, exec, root, subs, message, author, auth, tar
   for (const sub of subs) {
     const cwd = path.join(root, sub);
     if (!fs.existsSync(path.join(cwd, '.git'))) continue;
-    if (!(await git(exec, cwd, ['status', '--porcelain'])).trim()) continue;
+    const merging = await mergeHead({ exec, cwd, sub });
+    // a merge that changes no text shows nothing in the status
+    if (!merging && !(await git(exec, cwd, ['status', '--porcelain'])).trim()) continue;
     if (!author) throw new Error(`${sub} changed inside: give author (the App's slug) to commit it`);
     const env = { ...process.env, ...auth, ...(await identity(github, author)) };
     const branch = wikiBranch(root, sub, target, defaultBranch);
     const pin = (await git(exec, cwd, ['rev-parse', 'HEAD'], { env, ignoreReturnCode: true })).trim();
-    await git(exec, cwd, ['checkout', '-B', branch], { env });
+    if (merging) {
+      // `checkout -B` would drop MERGE_HEAD, and with it the merge's second parent
+      await git(exec, cwd, ['update-ref', `refs/heads/${branch}`, 'HEAD'], { env });
+      await git(exec, cwd, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`], { env });
+    } else await git(exec, cwd, ['checkout', '-B', branch], { env });
     await git(exec, cwd, ['add', '-A'], { env });
     await git(exec, cwd, ['commit', '-m', message], { env });
     const ours = (await git(exec, cwd, ['rev-parse', 'HEAD'], { env, ignoreReturnCode: true })).trim();
@@ -145,10 +164,10 @@ async function push({ github, core, exec, root, subs, message, author, auth, tar
       for (let attempt = 1; ; attempt++) {
         // a branch's first wiki commit has no remote branch to catch up with: it starts at the pin
         const fetched = await exec.getExecOutput('git', ['-C', cwd, 'fetch', '--no-tags', 'origin', branch], { silent: true, ignoreReturnCode: true, env });
-        if (!fetched.exitCode) await catchUp({ exec, core, cwd, sub, branch, env });
+        if (!fetched.exitCode) await catchUp({ exec, core, cwd, sub, env, why: branch, what: `${branch}'s remote head` });
         // only a branch the remote has not got starts anywhere; a fetch that failed otherwise
         // (the network, say) leaves the commit on the pin, and a push onto a branch that exists fails
-        else if (attempt === 1 && startOf && MISSING.test(fetched.stderr || '')) await startAt({ exec, core, cwd, sub, branch, env, from: await startOf(sub), ours });
+        else if (attempt === 1 && startOf && MISSING.test(fetched.stderr || '')) await startAt({ exec, core, cwd, sub, branch, env, from: await startOf(sub), ours, merging });
         const { exitCode, stderr = '' } = await exec.getExecOutput('git', ['-C', cwd, 'push', 'origin', `HEAD:refs/heads/${branch}`], { silent: true, ignoreReturnCode: true, env });
         if (!exitCode) break;
         const why = stderr.trim();

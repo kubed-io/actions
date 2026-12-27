@@ -101,6 +101,8 @@ commit and the working tree is left as it was, so changes it did not select stay
   not listed is never pushed. That commit goes through the Git Data API (blobs, a tree, a
   commit, a fast-forward of the branch), because `createCommitOnBranch` cannot write a
   gitlink; without one it is used as before.
+- A merge left uncommitted in such a submodule keeps its second parent, also when it changes
+  no text. One with a conflict still in it fails the commit, and nothing is pushed.
 - A merge left uncommitted (`MERGE_HEAD`, resolved but not committed) becomes a merge
   commit: the head, then `MERGE_HEAD`, as its parents, through the Git Data API too, even
   when the merge changes nothing. Without the second parent the branch would never hold
