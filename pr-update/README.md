@@ -132,8 +132,9 @@ The label says only that the PR conflicts. Whether its agent may settle that, or
 workflow files too, is the listener's to look up.
 
 A conflict under a live turn is not seen, as nothing is merged then; the next run finds it.
-A wiki merge that left markers is `merged`, so it is not labelled. The token's
-`pull-requests: write` is enough, to create the label too. A failure to label is a warning, not
+A wiki merge that left markers is `merged`, so it is not labelled. What tells its agent is the red
+check of [pr-checks/markers](../pr-checks/#conflict-markers), so run that on every pull request.
+The token's `pull-requests: write` is enough, to create the label too. A failure to label is a warning, not
 the PR's result. A workflow on `pull_request`'s `labeled` or `unlabeled` runs for these.
 
 ## Live turns
