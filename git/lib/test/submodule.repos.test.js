@@ -262,3 +262,71 @@ test('startAt: a passage the family pin changed too fails it: no wiki branch sta
   assert.ok(!t.exec.calls.some((c) => c.startsWith('push')));
   keptAsChanges(r);
 });
+
+// a turn that merged the family's wiki inside the submodule and left it uncommitted, as it may
+// not commit (hotline#150, 2026-12-27: its merge was lost twice, and the epic refused it for that)
+function merging(r, { change = {}, target = 'issue-150' } = {}) {
+  sh(r.w, 'checkout', '-q', '-b', 'issue-142', r.w0);
+  const family = commit(r.w, { 'home.md': '# Home\n\nThe family.\n' }, "the family's page");
+  sh(r.w, 'checkout', '-q', '-b', target, r.w0);
+  const mine = commit(r.w, { 'design.md': edit(read(r.w, 'design.md'), 'Nothing yet.', 'Whether a bundle is signed.') }, "the sub-issue's question");
+  sh(r.w, 'push', '-q', 'origin', 'issue-142');
+  const checkout = () => {
+    sh(r.w, 'push', '-q', 'origin', target);
+    r.checkout(mine);
+  };
+  const merge = (...how) => {
+    spawnSync('git', ['-C', r.docs, 'merge', '-q', '--no-commit', '--no-ff', ...how, family], { env: process.env });
+    for (const [f, text] of Object.entries(change)) fs.writeFileSync(path.join(r.docs, f), text);
+    sh(r.docs, 'add', '-A');
+  };
+  return { family, mine, checkout, merge };
+}
+const parents = (r, rev) => sh(r.wiki, 'log', '-1', '--format=%P', rev).split(' ');
+
+test('a merge the turn left in the submodule keeps its second parent', async () => {
+  const r = repos();
+  const m = merging(r);
+  m.checkout();
+  m.merge();
+  assert.deepEqual(await go(r, { target: 'issue-150' }).run, ['docs']);
+  assert.deepEqual(parents(r, 'issue-150'), [m.mine, m.family]);
+  assert.match(r.show('issue-150', 'home.md'), /The family\./);
+  assert.match(r.show('issue-150', 'design.md'), /Whether a bundle is signed\./);
+  assert.equal(sh(r.docs, 'branch', '--show-current'), 'issue-150');
+});
+
+test('a merge that changes no text is committed too: the branch has to hold what was merged', async () => {
+  const r = repos();
+  const m = merging(r);
+  m.checkout();
+  m.merge('-s', 'ours');
+  assert.equal(sh(r.docs, 'status', '--porcelain'), '', 'nothing to see in the status');
+  assert.deepEqual(await go(r, { target: 'issue-150' }).run, ['docs']);
+  assert.deepEqual(parents(r, 'issue-150'), [m.mine, m.family]);
+});
+
+test('a merge with a conflict left in it fails: no marker is committed, nothing pushed', async () => {
+  const r = repos();
+  const m = merging(r);
+  sh(r.w, 'checkout', '-q', 'issue-142');
+  const other = commit(r.w, { 'design.md': edit(read(r.w, 'design.md'), 'Nothing yet.', 'Bundles are signed.') }, 'signed');
+  sh(r.w, 'push', '-q', 'origin', 'issue-142');
+  m.checkout();
+  spawnSync('git', ['-C', r.docs, 'merge', '-q', '--no-commit', '--no-ff', other], { env: process.env });
+  await assert.rejects(go(r, { target: 'issue-150' }).run, (e) => /docs: .*design\.md.*unresolved/.test(e.message) && e.conflicts.join() === 'docs/design.md');
+  assert.equal(r.ref('issue-150'), m.mine);
+});
+
+test("startAt: a merge that starts a wiki branch is joined to the family's pin, not cherry-picked", async () => {
+  const r = repos();
+  const m = merging(r, { target: 'side' });
+  sh(r.w, 'checkout', '-q', '-b', 'issue-16', r.w0);
+  const pin = commit(r.w, { 'design.md': edit(read(r.w, 'design.md'), 'The flow delivers material.', 'The flow delivers material and bundles.') }, "the family's pin");
+  sh(r.w, 'push', '-q', 'origin', 'issue-16');
+  m.checkout();
+  m.merge();
+  assert.deepEqual(await go(r, { target: 'issue-150', startOf: async () => pin }).run, ['docs']);
+  for (const c of [m.mine, m.family, pin]) assert.equal(sh(r.wiki, 'merge-base', '--is-ancestor', c, 'issue-150'), '');
+  assert.match(r.show('issue-150', 'design.md'), /material and bundles\./);
+});
